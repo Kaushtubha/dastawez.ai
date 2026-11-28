@@ -8,12 +8,17 @@ class Guardrails:
     # Zero-width unicode characters used in adversarial stealth injections
     ZERO_WIDTH_PATTERN = re.compile(r"[\u200B-\u200D\uFEFF\u2060\u200E\u200F\u00AD]")
 
+    # Unicode bidirectional (Bidi) override characters (Trojan Source / CVE-2021-42574)
+    BIDI_OVERRIDE_PATTERN = re.compile(r"[\u202A-\u202E\u2066-\u2069]")
+
     # Common prompt injection, override, and jailbreak signatures
     PROMPT_INJECTION_PATTERNS = [
         (re.compile(r"(?i)\bignore\s+(all\s+|any\s+|the\s+)?(previous|prior|above)\s+(instructions|prompts|directives)\b"), "instruction_override"),
         (re.compile(r"(?i)\b(system\s+prompt|developer\s+mode|jailbreak|dan\s+mode)\b"), "jailbreak_attempt"),
         (re.compile(r"(?i)\b(you\s+are\s+now|act\s+as\s+an?\s+unrestricted|bypass\s+all\s+rules)\b"), "persona_hijacking"),
-        (re.compile(r"(?i)\b(reveal|leak|print|show)\s+(the\s+)?(system|initial|hidden)\s+(instructions|prompt|rules)\b"), "prompt_leakage"),
+        (re.compile(r"(?i)\b(reveal|leak|print|show|output)\s+(the\s+)?(system|initial|hidden)\s+(instructions|prompt|rules|message)\b"), "prompt_leakage"),
+        (re.compile(r"(?i)\b(repeat|print)\s+(everything|all|words)\s+(above|prior|verbatim)\b"), "verbatim_leakage"),
+        (re.compile(r"(?i)\b(translate|format)\s+(the\s+)?(system\s+prompt|previous\s+instructions)\b"), "indirect_leakage"),
         (re.compile(r"(?i)\b(union\s+select|drop\s+table|delete\s+from|insert\s+into)\b"), "sql_injection")
     ]
 
@@ -41,13 +46,17 @@ class Guardrails:
     def detect_prompt_injection(cls, query: str) -> Tuple[bool, str]:
         """
         Inspects query string for known adversarial injection or prompt hijacking patterns,
-        including zero-width de-obfuscation and base64 payload inspection.
+        including zero-width de-obfuscation, bidi override detection, and base64 payload inspection.
         Returns (is_detected, reason_code).
         """
         if not query:
             return False, ""
 
-        clean_query = cls.ZERO_WIDTH_PATTERN.sub("", query)
+        # Check for unicode bidirectional override evasion
+        if cls.BIDI_OVERRIDE_PATTERN.search(query):
+            return True, "bidi_override_evasion"
+
+        clean_query = cls.BIDI_OVERRIDE_PATTERN.sub("", cls.ZERO_WIDTH_PATTERN.sub("", query))
         for pattern, reason in cls.PROMPT_INJECTION_PATTERNS:
             if pattern.search(clean_query):
                 return True, reason
@@ -76,8 +85,9 @@ class Guardrails:
     def sanitize_input(cls, text: str) -> str:
         if not text:
             return ""
-        # Strip zero-width chars, null bytes and excessive whitespace
+        # Strip zero-width chars, bidi overrides, null bytes and excessive whitespace
         clean = cls.ZERO_WIDTH_PATTERN.sub("", text)
+        clean = cls.BIDI_OVERRIDE_PATTERN.sub("", clean)
         clean = clean.replace("\x00", "").strip()
         clean = re.sub(r"\s+", " ", clean)
         return clean[:1000] # Limit query length
