@@ -50,12 +50,16 @@ class ContextRetriever:
         db: Session,
         query: str,
         document_id: Optional[int] = None,
+        document_ids: Optional[List[int]] = None,
         top_k: int = 5,
-        hybrid_boost: bool = True
+        hybrid_boost: bool = True,
+        min_score: Optional[float] = None
     ) -> List[Dict[str, Any]]:
         # Query chunks from database
         chunk_query = db.query(Chunk)
-        if document_id:
+        if document_ids:
+            chunk_query = chunk_query.filter(Chunk.document_id.in_(document_ids))
+        elif document_id:
             chunk_query = chunk_query.filter(Chunk.document_id == document_id)
 
         db_chunks = chunk_query.all()
@@ -83,19 +87,25 @@ class ContextRetriever:
         ranked_chunks = vector_store.search_chunks(query=query, chunks=chunk_records, top_k=candidate_k)
 
         if not hybrid_boost:
-            return ranked_chunks[:top_k]
+            results = ranked_chunks
+        else:
+            # Apply hybrid score fusion: 75% vector score + 25% lexical boost
+            for chunk in ranked_chunks:
+                raw_vector_score = chunk.get("score", 0.5)
+                lex_boost = self._calculate_lexical_boost(query, chunk.get("chunk_text", ""))
+                fused_score = min(0.99, round(raw_vector_score * 0.75 + lex_boost, 4))
+                chunk["score"] = fused_score
+                chunk["lexical_boost"] = lex_boost
 
-        # Apply hybrid score fusion: 75% vector score + 25% lexical boost
-        for chunk in ranked_chunks:
-            raw_vector_score = chunk.get("score", 0.5)
-            lex_boost = self._calculate_lexical_boost(query, chunk.get("chunk_text", ""))
-            fused_score = min(0.99, round(raw_vector_score * 0.75 + lex_boost, 4))
-            chunk["score"] = fused_score
-            chunk["lexical_boost"] = lex_boost
+            # Sort descending by fused score
+            ranked_chunks.sort(key=lambda x: x.get("score", 0.0), reverse=True)
+            results = ranked_chunks
 
-        # Sort descending by fused score
-        ranked_chunks.sort(key=lambda x: x.get("score", 0.0), reverse=True)
-        return ranked_chunks[:top_k]
+        # Apply minimum score threshold if specified
+        if min_score is not None:
+            results = [c for c in results if c.get("score", 0.0) >= min_score]
+
+        return results[:top_k]
 
 
 context_retriever = ContextRetriever()
