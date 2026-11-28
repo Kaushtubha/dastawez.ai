@@ -1,7 +1,10 @@
 import re
 import logging
-from typing import Dict, Any, Optional
-from sqlalchemy.orm import Session
+from typing import Dict, Any, Optional, List
+try:
+    from sqlalchemy.orm import Session
+except (ImportError, ModuleNotFoundError):
+    Session = Any
 from app.config import settings
 from app.core.retriever import context_retriever
 from app.core.guardrails import Guardrails
@@ -25,7 +28,9 @@ class AIAgent:
         self,
         db: Session,
         question: str,
-        document_id: Optional[int] = None
+        document_id: Optional[int] = None,
+        document_ids: Optional[List[int]] = None,
+        min_confidence: Optional[float] = None
     ) -> Dict[str, Any]:
         # Adversarial Prompt Injection Guardrail
         is_injection, reason = Guardrails.detect_prompt_injection(question)
@@ -53,7 +58,9 @@ class AIAgent:
             db=db,
             query=sanitized_query,
             document_id=document_id,
-            top_k=4
+            document_ids=document_ids,
+            top_k=4,
+            min_score=min_confidence
         )
 
         if not chunks:
@@ -164,5 +171,17 @@ class AIAgent:
 
 ai_agent = AIAgent()
 
-def ask_question(db: Session, question: str, document_id: Optional[int] = None) -> Dict[str, Any]:
-    return ai_agent.ask(db, question, document_id)
+def ask_question(
+    db: Session,
+    question: str,
+    document_id: Optional[int] = None,
+    document_ids: Optional[List[int]] = None,
+    min_confidence: Optional[float] = None
+) -> Dict[str, Any]:
+    return ai_agent.ask(
+        db=db,
+        question=question,
+        document_id=document_id,
+        document_ids=document_ids,
+        min_confidence=min_confidence
+    )

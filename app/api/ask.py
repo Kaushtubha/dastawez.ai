@@ -29,6 +29,16 @@ class AskRequest(BaseModel):
         gt=0,
         description="Optional unique identifier of the document to scope the query."
     )
+    document_ids: Optional[List[int]] = Field(
+        None,
+        description="Optional list of document IDs to scope the query across a subset of documents."
+    )
+    min_confidence: Optional[float] = Field(
+        None,
+        ge=0.0,
+        le=1.0,
+        description="Optional minimum retrieval confidence threshold."
+    )
 
     @field_validator("question")
     @classmethod
@@ -62,7 +72,21 @@ def ask_document_endpoint(
                 detail=f"Document with ID {req.document_id} not found."
             )
 
-    result = ask_question(db=db, question=req.question, document_id=req.document_id)
+    if req.document_ids:
+        for did in req.document_ids:
+            if not get_document_by_id(db, did):
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Document with ID {did} not found."
+                )
+
+    result = ask_question(
+        db=db,
+        question=req.question,
+        document_id=req.document_id,
+        document_ids=req.document_ids,
+        min_confidence=req.min_confidence
+    )
     return {
         "question": req.question,
         "answer": result["answer"],
