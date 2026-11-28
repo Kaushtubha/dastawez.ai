@@ -3,7 +3,7 @@
 <div align="center">
 
 ![Dastawez.ai](https://img.shields.io/badge/Dastawez.ai-IDP-purple)
-![DocuMind Engine](https://img.shields.io/badge/DocuMind-v1.4.0-blue)
+![DocuMind Engine](https://img.shields.io/badge/DocuMind-v1.4.1-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Python](https://img.shields.io/badge/python-3.9+-blue.svg)
 ![React](https://img.shields.io/badge/react-18.2.0-blue.svg)
@@ -19,6 +19,10 @@
 
 ### 📄 Document Processing
 - ✅ **Multi-Format Support**: Upload PDF, DOCX, TXT, Markdown (MD), and Rich Text (RTF) files
+- ✅ **Unicode Bidi Override Defense**: Trojan Source protection blocking adversarial Right-to-Left Override attacks
+- ✅ **Multi-Document Scoped Q&A**: Filter and query across arbitrary document subsets with confidence pruning
+- ✅ **JSON Lines (.jsonl) Export**: Direct RAG training and evaluation dataset export (`/documents/{id}/export/jsonl`)
+- ✅ **Cryptographic Signature Auditor**: CLI utility verifying magic bytes and SHA-256 integrity (`scripts/verify_signatures.py`)
 - ✅ **Path Traversal Defense & Sanitization**: Filename sanitization stripping directory traversal sequences (`../`), null bytes, and Windows device identifiers
 - ✅ **Bulk Document Status API**: Single-request status polling for batch document workflows (`/documents/bulk-status`)
 - ✅ **Full-Text Chunk Search (FTS)**: Optimized keyword and clause matching at the database layer

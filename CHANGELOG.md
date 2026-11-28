@@ -5,6 +5,20 @@ All notable changes to Dastawez.ai (DocuMind) will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1] - 2026-11-28
+
+### Added
+- **Document Property & Header Metadata Extraction**: Added `extract_document_properties` in `DocumentParser` automatically extracting title, author, creation dates, embedded metadata, and structural frontmatter across PDF, DOCX, TXT, and Markdown files.
+- **Unicode Bidirectional (Bidi) Override Defense**: Enhanced `Guardrails` with Trojan Source (CVE-2021-42574) Bidi override character detection (`\u202A-\u202E`, `\u2066-\u2069`) and stripping in `sanitize_input`.
+- **Indirect Prompt Leakage Interception**: Added pattern matching in `Guardrails` against indirect system prompt extraction attacks (repeat verbatim, output message, translate system prompt).
+- **Multi-Document Query Scoping & Minimum Confidence Thresholding**: Enhanced `ContextRetriever.retrieve()` and `AIAgent.ask()` with `document_ids` list filtering and `min_score` / `min_confidence` thresholding.
+- **Multi-Document Scoped Ask API**: Updated `AskRequest` and `POST /api/v1/ask` supporting targeted multi-document scoping and confidence pruning.
+- **JSON Lines (.jsonl) Dataset Export Endpoint**: Implemented `GET /api/v1/documents/{id}/export/jsonl` outputting extracted chunk datasets in standard JSON Lines format for fine-tuning and evaluation.
+- **Cryptographic File Signature & Hash Auditor Utility**: Created `scripts/verify_signatures.py` auditing stored documents for magic bytes, SHA-256 match, and disk health with verbose and JSON reporting modes.
+- **Automated v1.4.1 Test Suite**: Created `tests/test_v141_features.py` validating Bidi override detection, indirect leak prevention, property extraction, JSONL serialization, and retriever scoping.
+
+---
+
 ## [1.4.0] - 2026-11-28
 
 ### Added
