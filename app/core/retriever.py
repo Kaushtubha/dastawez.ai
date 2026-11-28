@@ -56,13 +56,24 @@ class ContextRetriever:
         min_score: Optional[float] = None
     ) -> List[Dict[str, Any]]:
         # Query chunks from database
-        chunk_query = db.query(Chunk)
-        if document_ids:
-            chunk_query = chunk_query.filter(Chunk.document_id.in_(document_ids))
-        elif document_id:
-            chunk_query = chunk_query.filter(Chunk.document_id == document_id)
+        chunk_query = db.query(Chunk) if Chunk is not None else db.query()
+        if Chunk is not None and hasattr(Chunk, "document_id"):
+            if document_ids:
+                chunk_query = chunk_query.filter(Chunk.document_id.in_(document_ids))
+            elif document_id:
+                chunk_query = chunk_query.filter(Chunk.document_id == document_id)
 
         db_chunks = chunk_query.all()
+        if not db_chunks:
+            return []
+
+        # In-memory document scoping fallback if SQL filtering was bypassed
+        if document_ids:
+            doc_id_set = set(document_ids)
+            db_chunks = [c for c in db_chunks if getattr(c, "document_id", None) in doc_id_set]
+        elif document_id:
+            db_chunks = [c for c in db_chunks if getattr(c, "document_id", None) == document_id]
+
         if not db_chunks:
             return []
 
