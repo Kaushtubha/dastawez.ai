@@ -698,6 +698,41 @@ def export_document_markdown(id: int, db: Session = Depends(get_db)):
     )
 
 
+@router.get("/documents/{id}/export/jsonl", summary="Export Document Chunks as JSON Lines (JSONL)")
+def export_document_jsonl(id: int, db: Session = Depends(get_db)):
+    """
+    Exports all extracted text chunks and associated metadata in JSON Lines format (.jsonl)
+    for downstream RAG pipelines, dataset training, and fine-tuning.
+    """
+    doc = get_document_by_id(db, id)
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Document #{id} not found")
+
+    chunks = get_chunks_by_document(db, id)
+    lines = []
+    for c in chunks:
+        c_meta = json.loads(c.chunk_metadata_json) if c.chunk_metadata_json else {}
+        record = {
+            "chunk_id": c.id,
+            "document_id": doc.id,
+            "filename": doc.filename,
+            "page_number": c_meta.get("page_number", 1),
+            "element_type": c_meta.get("element_type", "NarrativeText"),
+            "section_heading": c_meta.get("section_heading", ""),
+            "word_count": len((c.chunk_text or "").split()),
+            "chunk_text": c.chunk_text or "",
+            "checksum_sha256": doc.checksum_sha256
+        }
+        lines.append(json.dumps(record, ensure_ascii=False))
+
+    clean_stem = Path(doc.filename).stem
+    return Response(
+        content="\n".join(lines) + ("\n" if lines else ""),
+        media_type="application/x-ndjson; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{clean_stem}_dataset.jsonl"'}
+    )
+
+
 class CompareDocumentsRequest(BaseModel):
     doc_id_a: int = Field(..., description="First document ID for comparison")
     doc_id_b: int = Field(..., description="Second document ID for comparison")
