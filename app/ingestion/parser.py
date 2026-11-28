@@ -383,6 +383,78 @@ class DocumentParser:
 
         return elements, page_estimate
 
+    @classmethod
+    def extract_document_properties(cls, file_path: str, filename: str) -> Dict[str, Any]:
+        """
+        Extracts document-level properties including embedded metadata, title, author,
+        creation timestamp, and structural headers across supported formats.
+        """
+        props: Dict[str, Any] = {
+            "title": Path(filename).stem,
+            "author": None,
+            "created": None,
+            "producer": None,
+            "format": Path(filename).suffix.lower().lstrip("."),
+            "file_size": os.path.getsize(file_path) if os.path.exists(file_path) else 0,
+            "has_embedded_metadata": False
+        }
+
+        ext = props["format"]
+
+        if ext == "pdf" and os.path.exists(file_path):
+            try:
+                import pypdf
+                reader = pypdf.PdfReader(file_path)
+                meta = reader.metadata
+                if meta:
+                    props["title"] = getattr(meta, "title", None) or props["title"]
+                    props["author"] = getattr(meta, "author", None)
+                    props["creator"] = getattr(meta, "creator", None)
+                    props["producer"] = getattr(meta, "producer", None)
+                    props["has_embedded_metadata"] = bool(props["author"] or getattr(meta, "title", None))
+            except Exception:
+                pass
+
+        elif ext == "docx" and os.path.exists(file_path):
+            try:
+                import docx
+                doc = docx.Document(file_path)
+                cp = doc.core_properties
+                if cp:
+                    props["title"] = cp.title or props["title"]
+                    props["author"] = cp.author
+                    props["created"] = str(cp.created) if cp.created else None
+                    props["has_embedded_metadata"] = bool(cp.title or cp.author)
+            except Exception:
+                pass
+
+        elif ext in ("md", "markdown") and os.path.exists(file_path):
+            content = cls._read_file_safe(file_path)
+            # Frontmatter check
+            frontmatter_match = re.match(r"^---\s*\n(.*?)\n---\s*\n", content, re.DOTALL)
+            if frontmatter_match:
+                fm_text = frontmatter_match.group(1)
+                for line in fm_text.splitlines():
+                    if ":" in line:
+                        k, v = line.split(":", 1)
+                        k = k.strip().lower()
+                        v = v.strip().strip("'\"")
+                        if k in ("title", "author", "date"):
+                            props[k] = v
+                            props["has_embedded_metadata"] = True
+            else:
+                h1_match = re.search(r"^#\s+(.+)$", content, re.MULTILINE)
+                if h1_match:
+                    props["title"] = h1_match.group(1).strip()
+
+        elif ext in ("txt", "rtf") and os.path.exists(file_path):
+            content = cls._read_file_safe(file_path)
+            lines = [l.strip() for l in content.splitlines() if l.strip()]
+            if lines and len(lines[0]) <= 80:
+                props["title"] = lines[0]
+
+        return props
+
     def _generate_analysis(
         self,
         elements: List[ParsedElement],
@@ -409,6 +481,8 @@ class DocumentParser:
 
         pages_list = sorted(list(set(e.page_number for e in elements))) or [1]
 
+        doc_props = self.extract_document_properties(file_path, filename)
+
         return {
             "total_elements": total_elements,
             "element_types": dict(element_types_count),
@@ -420,6 +494,7 @@ class DocumentParser:
             "total_text_length": len(all_text),
             "average_text_length_per_element": avg_len,
             "page_numbers": pages_list,
+            "document_properties": doc_props,
             "file_info": {
                 filename: {
                     "pages": total_pages,
