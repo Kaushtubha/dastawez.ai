@@ -3,7 +3,7 @@
 <div align="center">
 
 ![Dastawez.ai](https://img.shields.io/badge/Dastawez.ai-IDP-purple)
-![DocuMind Engine](https://img.shields.io/badge/DocuMind-v1.4.1-blue)
+![DocuMind Engine](https://img.shields.io/badge/DocuMind-v1.4.2-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Python](https://img.shields.io/badge/python-3.9+-blue.svg)
 ![React](https://img.shields.io/badge/react-18.2.0-blue.svg)
@@ -19,6 +19,10 @@
 
 ### 📄 Document Processing
 - ✅ **Multi-Format Support**: Upload PDF, DOCX, TXT, Markdown (MD), and Rich Text (RTF) files
+- ✅ **Readability Ease & Lexical Metrics**: Flesch Reading Ease and lexical diversity scoring on extracted chunks
+- ✅ **Markdown Exfiltration Defense**: Active neutralization of external image embeds and script protocols in responses
+- ✅ **Ingestion Velocity & Headroom API**: Real-time throughput velocity and disk storage monitoring (`/analytics/throughput`)
+- ✅ **Vector Cache Telemetry**: In-memory retrieval cache with hit-ratio telemetry and automated eviction
 - ✅ **Unicode Bidi Override Defense**: Trojan Source protection blocking adversarial Right-to-Left Override attacks
 - ✅ **Multi-Document Scoped Q&A**: Filter and query across arbitrary document subsets with confidence pruning
 - ✅ **JSON Lines (.jsonl) Export**: Direct RAG training and evaluation dataset export (`/documents/{id}/export/jsonl`)

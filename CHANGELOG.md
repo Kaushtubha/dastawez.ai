@@ -5,6 +5,18 @@ All notable changes to Dastawez.ai (DocuMind) will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.2] - 2026-11-29
+
+### Added
+- **Readability Ease Scoring & Lexical Diversity Metrics**: Integrated syllable-counting heuristics and Flesch Reading Ease calculations in `DocumentChunker` and `compute_chunk_metrics`, classifying chunk readability from easy narrative to dense legalistic text.
+- **Markdown Exfiltration & Resource Injection Guardrails**: Added pattern detection intercepting adversarial attempts to force external image rendering and data exfiltration (`markdown_exfiltration_prompt` and `active_resource_injection`).
+- **Client Output Sanitization**: Implemented `Guardrails.sanitize_markdown_output` neutralizing external image links (`![alt](url)` -> `[Image: alt] (url)`), HTML `img` tags, and `javascript:` pseudo-protocols before delivering responses to the client.
+- **Ingestion Velocity & Storage Headroom Analytics API**: Added `GET /api/v1/analytics/throughput` calculating MB/sec velocity, chunk extraction granularity (chunks/MB), and filesystem disk space headroom.
+- **Vector Search Cache Telemetry & Automated Invalidation**: Upgraded `QueryVectorCache` with hit/miss/eviction counters, hit ratio tracking, and automated cache purge hooks triggered upon document deletion or re-indexing.
+- **Automated v1.4.2 Verification Test Suite**: Created `tests/test_v142_enhancements.py` providing automated test coverage for readability ease scoring, markdown exfiltration defense, output sanitization, and vector cache eviction.
+
+---
+
 ## [1.4.1] - 2026-11-28
 
 ### Added
