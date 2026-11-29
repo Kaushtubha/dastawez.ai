@@ -15,6 +15,52 @@ def estimate_tokens(text: str) -> int:
     return max(1, int(round((words / 0.75 + chars / 4.0) / 2)))
 
 
+def count_syllables_heuristic(word: str) -> int:
+    """Estimates syllables in a word using vowel sequence heuristic."""
+    word = word.lower().strip()
+    if not word:
+        return 1
+    if word.endswith('e') and not word.endswith('le') and len(word) > 2:
+        word = word[:-1]
+    vowel_runs = re.findall(r"[aeiouy]+", word)
+    return max(1, len(vowel_runs))
+
+
+def calculate_readability(text: str) -> Dict[str, Any]:
+    """Computes Flesch Reading Ease score and lexical diversity metrics."""
+    words = re.findall(r"\b[A-Za-z0-9_-]+\b", text)
+    if not words:
+        return {"reading_ease": 100.0, "lexical_diversity": 1.0, "level": "Standard"}
+
+    total_words = len(words)
+    unique_words = len(set(w.lower() for w in words))
+    lexical_diversity = round(unique_words / total_words, 3)
+
+    sentences = [s.strip() for s in re.split(r"[.!?]+", text) if s.strip()]
+    total_sentences = max(1, len(sentences))
+
+    total_syllables = sum(count_syllables_heuristic(w) for w in words)
+    asl = total_words / total_sentences
+    asw = total_syllables / total_words
+    score = 206.835 - (1.015 * asl) - (84.6 * asw)
+    score_clamped = round(max(0.0, min(100.0, score)), 1)
+
+    if score_clamped >= 70:
+        level = "Easy"
+    elif score_clamped >= 50:
+        level = "Standard"
+    elif score_clamped >= 30:
+        level = "Difficult/Technical"
+    else:
+        level = "Very Dense/Legalistic"
+
+    return {
+        "reading_ease": score_clamped,
+        "lexical_diversity": lexical_diversity,
+        "level": level
+    }
+
+
 class DocumentChunker:
     """
     Chunks structured document elements into retrievable RAG units with sentence-aware
@@ -93,6 +139,7 @@ class DocumentChunker:
             if el_type in ("Table", "CodeBlock") and current_text_parts and current_size > 200:
                 full_chunk_text = " ".join(current_text_parts)
                 words = full_chunk_text.split()
+                readability = calculate_readability(full_chunk_text)
                 chunk_meta = {
                     "element_type": current_type,
                     "page_number": current_page,
@@ -102,7 +149,10 @@ class DocumentChunker:
                     "word_count": len(words),
                     "estimated_tokens": estimate_tokens(full_chunk_text),
                     "chunk_index": chunk_index,
-                    "section_heading": current_heading
+                    "section_heading": current_heading,
+                    "reading_ease": readability["reading_ease"],
+                    "lexical_diversity": readability["lexical_diversity"],
+                    "complexity_level": readability["level"]
                 }
                 chunks.append({
                     "chunk_text": full_chunk_text,
@@ -119,6 +169,7 @@ class DocumentChunker:
             if current_size >= self.target_chunk_size:
                 full_chunk_text = " ".join(current_text_parts)
                 words = full_chunk_text.split()
+                readability = calculate_readability(full_chunk_text)
                 chunk_meta = {
                     "element_type": current_type,
                     "page_number": current_page,
@@ -128,7 +179,10 @@ class DocumentChunker:
                     "word_count": len(words),
                     "estimated_tokens": estimate_tokens(full_chunk_text),
                     "chunk_index": chunk_index,
-                    "section_heading": current_heading
+                    "section_heading": current_heading,
+                    "reading_ease": readability["reading_ease"],
+                    "lexical_diversity": readability["lexical_diversity"],
+                    "complexity_level": readability["level"]
                 }
                 chunks.append({
                     "chunk_text": full_chunk_text,
@@ -153,6 +207,7 @@ class DocumentChunker:
         if current_text_parts:
             full_chunk_text = " ".join(current_text_parts)
             words = full_chunk_text.split()
+            readability = calculate_readability(full_chunk_text)
             chunk_meta = {
                 "element_type": current_type,
                 "page_number": current_page,
@@ -162,7 +217,10 @@ class DocumentChunker:
                 "word_count": len(words),
                 "estimated_tokens": estimate_tokens(full_chunk_text),
                 "chunk_index": chunk_index,
-                "section_heading": current_heading
+                "section_heading": current_heading,
+                "reading_ease": readability["reading_ease"],
+                "lexical_diversity": readability["lexical_diversity"],
+                "complexity_level": readability["level"]
             }
             chunks.append({
                 "chunk_text": full_chunk_text,
@@ -197,17 +255,42 @@ def compute_chunk_metrics(chunks: List[Dict[str, Any]]) -> Dict[str, Any]:
             "total_chunks": 0,
             "avg_word_count": 0,
             "total_characters": 0,
-            "total_estimated_tokens": 0
+            "total_estimated_tokens": 0,
+            "avg_reading_ease": 100.0,
+            "avg_lexical_diversity": 1.0
         }
 
     word_counts = []
     char_counts = []
     token_counts = []
+    reading_eases = []
+    lex_divs = []
+
     for c in chunks:
         text = c.get("chunk_text", "")
         char_counts.append(len(text))
         word_counts.append(len(text.split()))
         token_counts.append(estimate_tokens(text))
+
+        # Check existing metadata or compute
+        r_ease = 100.0
+        l_div = 1.0
+        meta_json = c.get("chunk_metadata_json")
+        if meta_json:
+            try:
+                m = json.loads(meta_json)
+                if "reading_ease" in m:
+                    r_ease = m["reading_ease"]
+                    l_div = m.get("lexical_diversity", 1.0)
+            except Exception:
+                pass
+        else:
+            metrics = calculate_readability(text)
+            r_ease = metrics["reading_ease"]
+            l_div = metrics["lexical_diversity"]
+
+        reading_eases.append(r_ease)
+        lex_divs.append(l_div)
 
     return {
         "total_chunks": len(chunks),
@@ -216,6 +299,8 @@ def compute_chunk_metrics(chunks: List[Dict[str, Any]]) -> Dict[str, Any]:
         "avg_characters": round(sum(char_counts) / len(char_counts), 1),
         "avg_word_count": round(sum(word_counts) / len(word_counts), 1),
         "avg_estimated_tokens": round(sum(token_counts) / len(token_counts), 1) if token_counts else 0,
+        "avg_reading_ease": round(sum(reading_eases) / len(reading_eases), 1) if reading_eases else 100.0,
+        "avg_lexical_diversity": round(sum(lex_divs) / len(lex_divs), 3) if lex_divs else 1.0,
         "min_word_count": min(word_counts),
         "max_word_count": max(word_counts)
     }
