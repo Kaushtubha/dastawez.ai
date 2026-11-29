@@ -18,6 +18,9 @@ class QueryVectorCache:
         self.max_size = max_size
         self.ttl_seconds = ttl_seconds
         self._cache: Dict[str, Tuple[float, Any]] = {}
+        self.hits = 0
+        self.misses = 0
+        self.evictions = 0
 
     def _make_key(self, query: str, chunk_ids: List[int], top_k: int) -> str:
         raw_key = f"{query.lower().strip()}_{chunk_ids[:50]}_{len(chunk_ids)}_{top_k}"
@@ -29,17 +32,39 @@ class QueryVectorCache:
         if key in self._cache:
             ts, val = self._cache[key]
             if time.time() - ts < self.ttl_seconds:
+                self.hits += 1
                 return [dict(item) for item in val]
             del self._cache[key]
+        self.misses += 1
         return None
 
     def set(self, query: str, chunks: List[Dict[str, Any]], top_k: int, value: List[Dict[str, Any]]):
         if len(self._cache) >= self.max_size:
             oldest_key = min(self._cache.keys(), key=lambda k: self._cache[k][0])
             del self._cache[oldest_key]
+            self.evictions += 1
         chunk_ids = [c.get("id", 0) for c in chunks]
         key = self._make_key(query, chunk_ids, top_k)
         self._cache[key] = (time.time(), [dict(item) for item in value])
+
+    def clear(self):
+        """Flushes all cached search results."""
+        self._cache.clear()
+
+    def stats(self) -> Dict[str, Any]:
+        """Returns cache telemetry and hit ratio."""
+        total_lookups = self.hits + self.misses
+        hit_ratio = round((self.hits / total_lookups) * 100, 1) if total_lookups > 0 else 0.0
+        return {
+            "cached_entries": len(self._cache),
+            "max_size": self.max_size,
+            "ttl_seconds": self.ttl_seconds,
+            "hits": self.hits,
+            "misses": self.misses,
+            "evictions": self.evictions,
+            "total_lookups": total_lookups,
+            "hit_ratio_pct": hit_ratio
+        }
 
 # Try importing Qdrant
 try:
@@ -231,6 +256,14 @@ class VectorStore:
         res = scored[:top_k]
         self.cache.set(query, chunks, top_k, res)
         return res
+
+    def clear_cache(self):
+        """Flushes the in-memory query search result cache."""
+        self.cache.clear()
+
+    def get_cache_stats(self) -> Dict[str, Any]:
+        """Returns query cache hit/miss statistics and memory telemetry."""
+        return self.cache.stats()
 
 
 vector_store = VectorStore()

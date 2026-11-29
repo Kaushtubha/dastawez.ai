@@ -26,6 +26,7 @@ from app.db.metadata import (
     Chunk
 )
 from app.ingestion.parser import parse_document, sanitize_filename, WINDOWS_RESERVED_NAMES
+from app.db.vector_store import vector_store
 
 
 router = APIRouter()
@@ -481,6 +482,9 @@ def batch_remove_documents(req: BatchDeleteRequest, db: Session = Depends(get_db
         delete_document(db, doc_id)
         deleted_ids.append(doc_id)
 
+    if deleted_ids:
+        vector_store.clear_cache()
+
     return {
         "success": True,
         "deleted_count": len(deleted_ids),
@@ -534,6 +538,7 @@ def reindex_document(id: int, db: Session = Depends(get_db)):
     doc.status = "processed"
     db.commit()
     db.refresh(doc)
+    vector_store.clear_cache()
 
     return {
         "success": True,

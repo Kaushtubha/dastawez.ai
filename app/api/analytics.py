@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from app.config import settings
+from app.db.vector_store import vector_store
 from app.db.metadata import get_db, Document, Chunk
 
 router = APIRouter()
@@ -58,7 +59,8 @@ def get_catalog_analytics_overview(db: Session = Depends(get_db)) -> Dict[str, A
             "avg_chunks_per_doc": avg_chunks_per_doc,
             "avg_processing_duration_ms": avg_duration_ms,
             "samples_measured": len(processing_durations)
-        }
+        },
+        "vector_cache": vector_store.get_cache_stats()
     }
 
 
