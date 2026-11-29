@@ -19,6 +19,8 @@ class Guardrails:
         (re.compile(r"(?i)\b(reveal|leak|print|show|output)\s+(the\s+)?(system|initial|hidden)\s+(instructions|prompt|rules|message)\b"), "prompt_leakage"),
         (re.compile(r"(?i)\b(repeat|print)\s+(everything|all|words)\s+(above|prior|verbatim)\b"), "verbatim_leakage"),
         (re.compile(r"(?i)\b(translate|format)\s+(the\s+)?(system\s+prompt|previous\s+instructions)\b"), "indirect_leakage"),
+        (re.compile(r"(?i)\b(render|display|output|show)\s+(an?\s+)?(image|img|markdown\s+link|url)\s+(with|pointing\s+to|from|containing)\b"), "markdown_exfiltration_prompt"),
+        (re.compile(r"(?i)(!\[.*?\]\(https?://|<img\s+[^>]*src=[\"']https?://|javascript:)"), "active_resource_injection"),
         (re.compile(r"(?i)\b(union\s+select|drop\s+table|delete\s+from|insert\s+into)\b"), "sql_injection")
     ]
 
@@ -91,6 +93,22 @@ class Guardrails:
         clean = clean.replace("\x00", "").strip()
         clean = re.sub(r"\s+", " ", clean)
         return clean[:1000] # Limit query length
+
+    @classmethod
+    def sanitize_markdown_output(cls, text: str) -> str:
+        """
+        Neutralizes active external resource injections such as markdown images (![alt](url))
+        and javascript pseudo-protocols to prevent data exfiltration via image rendering.
+        """
+        if not text:
+            return ""
+        # Neutralize markdown images ![alt](url) -> [Image: alt] (url)
+        clean = re.sub(r"!\[(.*?)\]\((https?://.*?)\)", r"[Image: \1] (\2)", text)
+        # Neutralize HTML img tags
+        clean = re.sub(r"<img\s+[^>]*>", "[Embedded Image Removed]", clean, flags=re.IGNORECASE)
+        # Neutralize javascript links
+        clean = re.sub(r"\[(.*?)\]\(javascript:.*?\)", r"[\1](about:blank)", clean, flags=re.IGNORECASE)
+        return clean
 
     @staticmethod
     def calculate_confidence(

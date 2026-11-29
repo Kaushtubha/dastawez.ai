@@ -95,6 +95,7 @@ class AIAgent:
                     max_tokens=600
                 )
                 answer_text = response.choices[0].message.content.strip()
+                answer_text = Guardrails.sanitize_markdown_output(answer_text)
                 confidence = Guardrails.calculate_confidence(sanitized_query, chunks, answer_text)
                 sources = Guardrails.format_sources(chunks)
                 return {
@@ -107,6 +108,7 @@ class AIAgent:
 
         # 3. High-Quality Local Grounded Context Synthesis
         answer_text, confidence = self._synthesize_local_answer(sanitized_query, chunks)
+        answer_text = Guardrails.sanitize_markdown_output(answer_text)
         sources = Guardrails.format_sources(chunks)
 
         return {
