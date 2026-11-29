@@ -1,9 +1,12 @@
 from typing import Dict, Any
+import shutil
 from collections import Counter
+from pathlib import Path
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
+from app.config import settings
 from app.db.metadata import get_db, Document, Chunk
 
 router = APIRouter()
@@ -55,5 +58,57 @@ def get_catalog_analytics_overview(db: Session = Depends(get_db)) -> Dict[str, A
             "avg_chunks_per_doc": avg_chunks_per_doc,
             "avg_processing_duration_ms": avg_duration_ms,
             "samples_measured": len(processing_durations)
+        }
+    }
+
+
+@router.get("/analytics/throughput", summary="Get Ingestion Velocity and Storage Headroom")
+def get_ingestion_throughput(db: Session = Depends(get_db)) -> Dict[str, Any]:
+    """
+    Measures processing velocity (MB/s and chunks/s), granularity ratios,
+    and filesystem disk storage headroom.
+    """
+    docs = db.query(Document).all()
+    total_chunks = db.query(Chunk).count()
+
+    total_bytes = sum(d.file_size or 0 for d in docs)
+    total_duration_ms = sum(d.processing_duration_ms or 0 for d in docs)
+    total_duration_sec = total_duration_ms / 1000.0
+
+    total_mb = total_bytes / (1024 * 1024)
+    mb_per_sec = round(total_mb / max(0.001, total_duration_sec), 2) if total_duration_sec > 0 else 0.0
+    chunks_per_sec = round(total_chunks / max(0.001, total_duration_sec), 1) if total_duration_sec > 0 else 0.0
+    chunks_per_mb = round(total_chunks / max(0.001, total_mb), 1) if total_mb > 0 else 0.0
+
+    # Disk headroom evaluation
+    upload_path = settings.UPLOAD_FOLDER if settings.UPLOAD_FOLDER.exists() else Path(".")
+    try:
+        usage = shutil.disk_usage(upload_path)
+        disk_free_gb = round(usage.free / (1024 ** 3), 2)
+        disk_total_gb = round(usage.total / (1024 ** 3), 2)
+        disk_free_pct = round((usage.free / max(1, usage.total)) * 100, 1)
+    except Exception:
+        disk_free_gb = 0.0
+        disk_total_gb = 0.0
+        disk_free_pct = 100.0
+
+    health_status = "Optimal" if disk_free_pct > 20 else ("Healthy" if disk_free_pct > 10 else "Constrained")
+
+    return {
+        "status": health_status,
+        "metrics": {
+            "total_documents": len(docs),
+            "total_chunks": total_chunks,
+            "total_size_mb": round(total_mb, 2),
+            "total_processing_time_sec": round(total_duration_sec, 2),
+            "velocity_mb_per_second": mb_per_sec,
+            "velocity_chunks_per_second": chunks_per_sec,
+            "granularity_chunks_per_mb": chunks_per_mb
+        },
+        "storage_headroom": {
+            "free_space_gb": disk_free_gb,
+            "total_space_gb": disk_total_gb,
+            "free_percentage": disk_free_pct,
+            "max_single_upload_mb": round(settings.MAX_UPLOAD_SIZE / (1024 * 1024), 1)
         }
     }
