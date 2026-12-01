@@ -5,6 +5,20 @@ All notable changes to Dastawez.ai (DocuMind) will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.3] - 2026-12-01
+
+### Added
+- **Batch Archive & Tag Distribution Helpers**: Added `batch_set_archive_status` and `get_tag_distribution` in `app/db/metadata.py` supporting transactional bulk archive state updates and catalog tag telemetry.
+- **Document Structural Outline Extractor**: Added `DocumentParser.extract_outline` extracting hierarchical Table of Contents headings (`title`, `level`, `page_number`, `element_index`) with numbered depth inference and running-header deduplication.
+- **Batch Archive & Tag Catalog Endpoints**: Added `POST /api/v1/documents/batch-archive` (`BatchArchiveRequest`) with automated vector cache invalidation and `GET /api/v1/documents/tags/distribution`.
+- **Document Outline & Complexity API**: Implemented `GET /api/v1/documents/{id}/outline` serving structural headings, embedded metadata properties, and Flesch readability summary metrics.
+- **Automated v1.4.3 Test Coverage**: Added `tests/test_v143_features.py` verifying outline extraction hierarchies, markdown-to-chunk readability pipelines, and batch archive helpers.
+
+### Fixed
+- **Upload Storage Telemetry Path & Version Consistency**: Corrected `settings.UPLOAD_FOLDER` path lookup in `/api/v1/system/status` and unified FastAPI gateway version tags to `v1.4.3` in `app/main.py`.
+
+---
+
 ## [1.4.2] - 2026-11-29
 
 ### Added

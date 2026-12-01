@@ -53,7 +53,7 @@ app = FastAPI(
         "and Conversational Question-Answering platform. It features layout-preserving element "
         "extraction, spatial coordinate retention, hybrid vector search, and grounded citations."
     ),
-    version="1.3.9",
+    version="1.4.3",
     openapi_tags=TAGS_METADATA,
     contact={
         "name": "Dastawez.ai Engineering Support",
@@ -194,7 +194,7 @@ def health_check():
         "status": "healthy",
         "app": settings.APP_NAME,
         "environment": settings.APP_ENV,
-        "version": "1.3.9"
+        "version": "1.4.3"
     }
 
 @app.get("/api/v1/health/liveness", tags=["System"], summary="Kubernetes Liveness Probe")
@@ -336,7 +336,7 @@ def system_telemetry_endpoint():
         db.close()
 
     # Calculate upload directory size
-    upload_dir = Path(settings.UPLOAD_DIR)
+    upload_dir = Path(settings.UPLOAD_FOLDER)
     upload_bytes = 0
     if upload_dir.exists():
         for p in upload_dir.rglob("*"):
@@ -351,7 +351,7 @@ def system_telemetry_endpoint():
         "status": "operational",
         "app": settings.APP_NAME,
         "environment": settings.APP_ENV,
-        "version": "1.3.3",
+        "version": "1.4.3",
         "storage": {
             "upload_directory": str(upload_dir),
             "upload_size_bytes": upload_bytes,
@@ -378,7 +378,7 @@ def root_endpoint():
         return FileResponse(index_file)
     return {
         "message": f"Welcome to {settings.APP_NAME} API Gateway",
-        "version": "1.1.0",
+        "version": "1.4.3",
         "docs_url": "/docs",
         "api_v1": "/api/v1",
         "status": "online"
