@@ -455,6 +455,47 @@ class DocumentParser:
 
         return props
 
+    @staticmethod
+    def extract_outline(elements: List[ParsedElement]) -> List[Dict[str, Any]]:
+        """
+        Constructs a structured Table of Contents / document outline from parsed
+        heading and title elements, inferring section depth where numbered.
+        """
+        outline: List[Dict[str, Any]] = []
+        seen_titles = set()
+
+        for idx, el in enumerate(elements):
+            if el.element_type not in ("Title", "Header"):
+                continue
+
+            heading = el.text.strip()
+            if not heading or len(heading) > 160:
+                continue
+
+            # Deduplicate identical headers appearing repeatedly (e.g., running page headers)
+            dedup_key = heading.lower()
+            if dedup_key in seen_titles:
+                continue
+            seen_titles.add(dedup_key)
+
+            # Infer hierarchical depth: e.g. "1." -> level 1, "1.1" -> level 2, "1.1.1" -> level 3
+            level = 1
+            num_match = re.match(r"^(\d+(?:\.\d+)*)\b", heading)
+            if num_match:
+                parts = [p for p in num_match.group(1).split(".") if p]
+                level = min(4, max(1, len(parts)))
+
+            outline.append({
+                "index": len(outline) + 1,
+                "element_index": idx,
+                "title": heading,
+                "level": level,
+                "page_number": el.page_number,
+                "element_type": el.element_type
+            })
+
+        return outline
+
     def _generate_analysis(
         self,
         elements: List[ParsedElement],
@@ -482,6 +523,7 @@ class DocumentParser:
         pages_list = sorted(list(set(e.page_number for e in elements))) or [1]
 
         doc_props = self.extract_document_properties(file_path, filename)
+        outline = self.extract_outline(elements)
 
         return {
             "total_elements": total_elements,
@@ -495,6 +537,8 @@ class DocumentParser:
             "average_text_length_per_element": avg_len,
             "page_numbers": pages_list,
             "document_properties": doc_props,
+            "outline": outline,
+            "outline_sections_count": len(outline),
             "file_info": {
                 filename: {
                     "pages": total_pages,
