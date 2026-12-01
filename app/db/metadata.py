@@ -187,6 +187,42 @@ def restore_document(db: Session, doc_id: int) -> bool:
     return True
 
 
+def batch_set_archive_status(db: Session, doc_ids: List[int], archive: bool = True) -> Dict[str, Any]:
+    """
+    Bulk updates archive state (`is_archived` and `archived_at`) for a list of document IDs.
+    Returns counts and lists of updated and missing document IDs.
+    """
+    if not doc_ids:
+        return {"updated_count": 0, "updated_ids": [], "missing_ids": [], "archived": archive}
+
+    unique_ids = list(dict.fromkeys(doc_ids))
+    docs = db.query(Document).filter(Document.id.in_(unique_ids)).all()
+    found_map = {d.id: d for d in docs}
+
+    updated_ids = []
+    missing_ids = []
+    now = datetime.utcnow()
+
+    for did in unique_ids:
+        doc = found_map.get(did)
+        if not doc:
+            missing_ids.append(did)
+            continue
+        doc.is_archived = archive
+        doc.archived_at = now if archive else None
+        updated_ids.append(did)
+
+    if updated_ids:
+        db.commit()
+
+    return {
+        "updated_count": len(updated_ids),
+        "updated_ids": updated_ids,
+        "missing_ids": missing_ids,
+        "archived": archive
+    }
+
+
 def get_document_by_id(db: Session, doc_id: int) -> Optional[Document]:
     return db.query(Document).filter(Document.id == doc_id).first()
 
@@ -250,6 +286,40 @@ def update_document_tags(db: Session, doc_id: int, tags: List[str]) -> Optional[
     db.commit()
     db.refresh(doc)
     return doc
+
+
+def get_tag_distribution(db: Session, include_archived: bool = False) -> Dict[str, Any]:
+    """Aggregates custom organizational tags and document counts across the catalog."""
+    q = db.query(Document)
+    if not include_archived:
+        q = q.filter(or_(Document.is_archived == False, Document.is_archived == None))
+
+    docs = q.all()
+    tag_counts: Dict[str, int] = {}
+    tagged_docs_count = 0
+
+    for d in docs:
+        if not d.metadata_json:
+            continue
+        try:
+            meta = json.loads(d.metadata_json)
+            tags = meta.get("tags", [])
+            if isinstance(tags, list) and tags:
+                tagged_docs_count += 1
+                for t in tags:
+                    clean_t = str(t).strip()
+                    if clean_t:
+                        tag_counts[clean_t] = tag_counts.get(clean_t, 0) + 1
+        except Exception:
+            continue
+
+    sorted_tags = dict(sorted(tag_counts.items(), key=lambda kv: (-kv[1], kv[0])))
+    return {
+        "total_documents_scanned": len(docs),
+        "tagged_documents_count": tagged_docs_count,
+        "unique_tags_count": len(sorted_tags),
+        "tag_distribution": sorted_tags
+    }
 
 
 def create_chunk(
