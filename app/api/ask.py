@@ -1,10 +1,12 @@
+import json
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
-from app.db.metadata import get_db, get_document_by_id, get_documents
+from app.db.metadata import get_db, get_document_by_id, get_documents, get_chunks_by_document
 from app.core.agent import ask_question
+from app.ingestion.chunker import compute_chunk_metrics
 
 router = APIRouter()
 
@@ -227,5 +229,63 @@ def get_document_executive_summary(id: int, db: Session = Depends(get_db)):
             "estimated_word_count": word_count,
             "estimated_reading_time_minutes": reading_time
         }
+    }
+
+
+@router.get("/documents/{id}/outline", summary="Get Document Table of Contents and Readability Metrics")
+def get_document_outline(id: int, db: Session = Depends(get_db)):
+    """
+    Returns extracted structural headings (Table of Contents), embedded document properties,
+    and aggregated chunk readability & lexical complexity metrics.
+    """
+    doc = get_document_by_id(db, id)
+    if not doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Document with ID {id} not found."
+        )
+
+    doc_dict = doc.to_dict()
+    meta = doc_dict.get("metadata", {})
+    analysis = meta.get("analysis", {})
+    outline = analysis.get("outline", [])
+
+    db_chunks = get_chunks_by_document(db, id)
+    chunk_dicts = [
+        {"chunk_text": c.chunk_text or "", "chunk_metadata_json": c.chunk_metadata_json}
+        for c in db_chunks
+    ]
+    readability_summary = compute_chunk_metrics(chunk_dicts)
+
+    # Fallback: derive outline headings from chunk metadata if legacy doc lacks precomputed outline
+    if not outline and db_chunks:
+        seen_headings = set()
+        for idx, c in enumerate(db_chunks):
+            c_meta = {}
+            if c.chunk_metadata_json:
+                try:
+                    c_meta = json.loads(c.chunk_metadata_json)
+                except Exception:
+                    c_meta = {}
+            heading = (c_meta.get("section_heading") or "").strip()
+            if heading and heading.lower() not in seen_headings:
+                seen_headings.add(heading.lower())
+                outline.append({
+                    "index": len(outline) + 1,
+                    "chunk_index": idx,
+                    "title": heading,
+                    "level": 1,
+                    "page_number": c_meta.get("page_number", 1),
+                    "element_type": c_meta.get("element_type", "Title")
+                })
+
+    return {
+        "document_id": doc.id,
+        "filename": doc.filename,
+        "total_pages": analysis.get("total_pages", 1),
+        "sections_count": len(outline),
+        "outline": outline,
+        "document_properties": analysis.get("document_properties", {}),
+        "readability": readability_summary
     }
 
