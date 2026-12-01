@@ -416,6 +416,16 @@ def update_document_tags_endpoint(id: int, req: UpdateTagsRequest, db: Session =
     }
 
 
+@router.get("/documents/tags/distribution", summary="Get Catalog Tag Distribution")
+def get_tags_distribution_endpoint(
+    include_archived: bool = Query(False, description="Include archived documents in tag metrics"),
+    db: Session = Depends(get_db)
+):
+    """Returns frequency counts of organizational tags across ingested documents."""
+    from app.db.metadata import get_tag_distribution
+    return get_tag_distribution(db, include_archived=include_archived)
+
+
 @router.delete("/documents/{id}", summary="Delete Document and Chunks")
 def remove_document(id: int, db: Session = Depends(get_db)):
     """Deletes a document and its associated chunks and storage file."""
@@ -451,6 +461,38 @@ def restore_document_endpoint(id: int, db: Session = Depends(get_db)):
     if not success:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Document #{id} not found")
     return {"success": True, "message": f"Document #{id} successfully restored"}
+
+
+class BatchArchiveRequest(BaseModel):
+    document_ids: List[int] = Field(
+        ...,
+        min_length=1,
+        max_length=100,
+        description="Array of document IDs to archive or restore."
+    )
+    archive: bool = Field(
+        True,
+        description="Set true to archive documents, false to restore them."
+    )
+
+
+@router.post("/documents/batch-archive", summary="Batch Archive or Restore Documents")
+def batch_archive_documents_endpoint(req: BatchArchiveRequest, db: Session = Depends(get_db)):
+    """
+    Soft-archives or restores multiple documents in a single transaction,
+    clearing query cache when active catalog membership changes.
+    """
+    from app.db.metadata import batch_set_archive_status
+    result = batch_set_archive_status(db, req.document_ids, archive=req.archive)
+    if result["updated_count"] > 0:
+        vector_store.clear_cache()
+
+    action_label = "archived" if req.archive else "restored"
+    return {
+        "success": True,
+        **result,
+        "message": f"Successfully {action_label} {result['updated_count']} document(s)."
+    }
 
 
 class BatchDeleteRequest(BaseModel):
