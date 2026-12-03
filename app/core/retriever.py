@@ -17,8 +17,22 @@ class ContextRetriever:
     exact lexical boosting for critical legal/business tokens, numbers, and identifiers.
     """
 
-    @staticmethod
-    def _calculate_lexical_boost(query: str, chunk_text: str) -> float:
+    STOP_WORDS = {
+        "what", "which", "when", "where", "who", "whom", "this", "that", "these",
+        "those", "have", "from", "with", "about", "under", "over", "into", "the",
+        "for", "and", "are", "can", "how", "why", "all", "any"
+    }
+
+    @classmethod
+    def _extract_significant_terms(cls, query: str) -> set:
+        """Extracts non-stopword alphanumeric terms from a query."""
+        if not query:
+            return set()
+        all_terms = set(re.findall(r"\b[A-Za-z0-9_.-]{3,}\b", query.lower()))
+        return all_terms - cls.STOP_WORDS
+
+    @classmethod
+    def _calculate_lexical_boost(cls, query: str, chunk_text: str) -> float:
         """Computes lexical boost based on exact query phrase and identifier overlap."""
         if not query or not chunk_text:
             return 0.0
@@ -31,19 +45,22 @@ class ContextRetriever:
             return 0.35
 
         # 2. Key identifier & alphanumeric terms (excluding common stop words)
-        stop_words = {
-            "what", "which", "when", "where", "who", "whom", "this", "that", "these",
-            "those", "have", "from", "with", "about", "under", "over", "into", "the",
-            "for", "and", "are", "can", "how", "why", "all", "any"
-        }
-        all_terms = set(re.findall(r"\b[A-Za-z0-9_.-]{3,}\b", query_lower))
-        significant_terms = all_terms - stop_words
+        significant_terms = cls._extract_significant_terms(query)
         if not significant_terms:
             return 0.0
 
         matches = sum(1 for term in significant_terms if term in chunk_lower)
         ratio = matches / len(significant_terms)
         return round(ratio * 0.25, 3)
+
+    @classmethod
+    def _extract_matched_terms(cls, query: str, chunk_text: str) -> List[str]:
+        """Returns sorted significant query terms that appear in chunk_text."""
+        significant_terms = cls._extract_significant_terms(query)
+        if not significant_terms or not chunk_text:
+            return []
+        chunk_lower = chunk_text.lower()
+        return sorted([term for term in significant_terms if term in chunk_lower])
 
     def retrieve(
         self,
@@ -53,7 +70,8 @@ class ContextRetriever:
         document_ids: Optional[List[int]] = None,
         top_k: int = 5,
         hybrid_boost: bool = True,
-        min_score: Optional[float] = None
+        min_score: Optional[float] = None,
+        max_per_document: Optional[int] = None
     ) -> List[Dict[str, Any]]:
         # Query chunks from database
         chunk_query = db.query(Chunk) if Chunk is not None else db.query()
@@ -116,7 +134,23 @@ class ContextRetriever:
         if min_score is not None:
             results = [c for c in results if c.get("score", 0.0) >= min_score]
 
-        return results[:top_k]
+        # Enforce per-document diversity cap if requested
+        if max_per_document is not None and max_per_document > 0:
+            diverse_results = []
+            doc_counts: Dict[Any, int] = {}
+            for c in results:
+                did = c.get("document_id")
+                cnt = doc_counts.get(did, 0)
+                if cnt < max_per_document:
+                    diverse_results.append(c)
+                    doc_counts[did] = cnt + 1
+            results = diverse_results
+
+        final_results = results[:top_k]
+        for chunk in final_results:
+            chunk["matched_terms"] = self._extract_matched_terms(query, chunk.get("chunk_text", ""))
+
+        return final_results
 
 
 context_retriever = ContextRetriever()
