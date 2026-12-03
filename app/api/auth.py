@@ -2,29 +2,66 @@ import hashlib
 import hmac
 import base64
 import json
+import secrets
 import time
-from typing import Optional
+from typing import Optional, Any
 from fastapi import APIRouter, Depends, HTTPException, status, Header
-from pydantic import BaseModel
-from sqlalchemy.orm import Session
+from pydantic import BaseModel, Field
 from app.config import settings
-from app.db.metadata import (
-    get_db,
-    get_user_by_email,
-    get_user_by_username,
-    create_user,
-    User
-)
+
+try:
+    from sqlalchemy.orm import Session
+    from app.db.metadata import (
+        get_db,
+        get_user_by_email,
+        get_user_by_username,
+        create_user,
+        User
+    )
+except (ImportError, ModuleNotFoundError):
+    Session = Any
+    get_db = None
+    get_user_by_email = None
+    get_user_by_username = None
+    create_user = None
+    User = None
 
 router = APIRouter()
 
-# Simple, reliable, zero-dependency signed JWT/Token mechanism
-def hash_password(password: str) -> str:
-    salt = settings.SECRET_KEY[:16].encode("utf-8")
-    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 100000).hex()
+# Hardened salted PBKDF2-HMAC-SHA256 & signed JWT/Token mechanism
+def hash_password(password: str, salt: Optional[str] = None) -> str:
+    """Hashes a plaintext password with a per-user cryptographic salt using PBKDF2-SHA256."""
+    actual_salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        actual_salt.encode("utf-8"),
+        200000
+    ).hex()
+    return f"pbkdf2_sha256${actual_salt}${digest}"
+
 
 def verify_password(plain_password: str, hashed: str) -> bool:
-    return hmac.compare_digest(hash_password(plain_password), hashed)
+    """Verifies plaintext password against salted PBKDF2 hashes and legacy hashes."""
+    if not hashed or not plain_password:
+        return False
+    if hashed.startswith("pbkdf2_sha256$"):
+        parts = hashed.split("$")
+        if len(parts) != 3:
+            return False
+        _, salt, expected_digest = parts
+        actual = hashlib.pbkdf2_hmac(
+            "sha256",
+            plain_password.encode("utf-8"),
+            salt.encode("utf-8"),
+            200000
+        ).hex()
+        return hmac.compare_digest(actual, expected_digest)
+
+    # Legacy hash fallback for previously created accounts
+    legacy_salt = settings.SECRET_KEY[:16].encode("utf-8")
+    legacy_digest = hashlib.pbkdf2_hmac("sha256", plain_password.encode("utf-8"), legacy_salt, 100000).hex()
+    return hmac.compare_digest(legacy_digest, hashed)
 
 def create_access_token(user_id: int, email: str, username: str) -> str:
     payload = {
@@ -67,13 +104,13 @@ def decode_access_token(token: str) -> Optional[dict]:
 
 # Pydantic Schemas
 class RegisterRequest(BaseModel):
-    username: str
-    email: str
-    password: str
+    username: str = Field(..., min_length=3, max_length=64, description="Unique account username")
+    email: str = Field(..., min_length=5, max_length=255, description="User email address")
+    password: str = Field(..., min_length=6, max_length=128, description="Account password (min 6 chars)")
 
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: str = Field(..., min_length=3, max_length=255)
+    password: str = Field(..., min_length=1, max_length=128)
 
 class AuthResponse(BaseModel):
     access_token: str
