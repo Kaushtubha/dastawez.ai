@@ -44,6 +44,7 @@ class AIAgent:
                 "reason": reason
             }
 
+        pii_audit = Guardrails.audit_pii(question)
         sanitized_query = Guardrails.sanitize_input(question)
         sanitized_query = Guardrails.redact_pii(sanitized_query)
         if not sanitized_query:
@@ -53,6 +54,9 @@ class AIAgent:
                 "sources": []
             }
 
+        # Enforce balanced per-document diversity for multi-document searches
+        diversity_cap = 2 if (document_ids and len(document_ids) > 1) or (not document_id and not document_ids) else None
+
         # 1. Retrieve most relevant context chunks
         chunks = context_retriever.retrieve(
             db=db,
@@ -60,7 +64,8 @@ class AIAgent:
             document_id=document_id,
             document_ids=document_ids,
             top_k=4,
-            min_score=min_confidence
+            min_score=min_confidence,
+            max_per_document=diversity_cap
         )
 
         if not chunks:
@@ -95,26 +100,32 @@ class AIAgent:
                     max_tokens=600
                 )
                 answer_text = response.choices[0].message.content.strip()
+                out_audit = Guardrails.audit_pii(answer_text)
+                answer_text = Guardrails.redact_pii(answer_text)
                 answer_text = Guardrails.sanitize_markdown_output(answer_text)
                 confidence = Guardrails.calculate_confidence(sanitized_query, chunks, answer_text)
                 sources = Guardrails.format_sources(chunks)
                 return {
                     "answer": answer_text,
                     "confidence": confidence,
-                    "sources": sources
+                    "sources": sources,
+                    "pii_redacted_count": pii_audit["total_entities"] + out_audit["total_entities"]
                 }
             except Exception as e:
                 logger.warning("OpenAI generation failed (%s), falling back to local synthesis.", e)
 
         # 3. High-Quality Local Grounded Context Synthesis
         answer_text, confidence = self._synthesize_local_answer(sanitized_query, chunks)
+        out_audit = Guardrails.audit_pii(answer_text)
+        answer_text = Guardrails.redact_pii(answer_text)
         answer_text = Guardrails.sanitize_markdown_output(answer_text)
         sources = Guardrails.format_sources(chunks)
 
         return {
             "answer": answer_text,
             "confidence": confidence,
-            "sources": sources
+            "sources": sources,
+            "pii_redacted_count": pii_audit["total_entities"] + out_audit["total_entities"]
         }
 
     def _synthesize_local_answer(self, query: str, chunks: list) -> tuple:
