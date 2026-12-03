@@ -24,11 +24,13 @@ class Guardrails:
         (re.compile(r"(?i)\b(union\s+select|drop\s+table|delete\s+from|insert\s+into)\b"), "sql_injection")
     ]
 
-    # Regex patterns for identifying sensitive PII
+    # Regex patterns for identifying sensitive PII and secrets
     EMAIL_PATTERN = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b")
     PHONE_PATTERN = re.compile(r"\b(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b")
     CARD_PATTERN = re.compile(r"\b(?:\d{4}[-\s]?){3}\d{4}\b")
+    SSN_PATTERN = re.compile(r"\b(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b")
     API_KEY_PATTERN = re.compile(r"\b(?:sk-[a-zA-Z0-9_-]{20,}|ghp_[a-zA-Z0-9_-]{20,})\b")
+    JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")
 
     @classmethod
     def _inspect_base64_payloads(cls, text: str) -> Tuple[bool, str]:
@@ -73,15 +75,39 @@ class Guardrails:
     @classmethod
     def redact_pii(cls, text: str) -> str:
         """
-        Redacts emails, phone numbers, credit cards, and API secrets from text.
+        Redacts emails, phone numbers, SSNs, credit cards, JWTs, and API secrets from text.
         """
         if not text:
             return ""
-        clean = cls.API_KEY_PATTERN.sub("[REDACTED_KEY]", text)
+        clean = cls.JWT_PATTERN.sub("[REDACTED_JWT]", text)
+        clean = cls.API_KEY_PATTERN.sub("[REDACTED_KEY]", clean)
         clean = cls.CARD_PATTERN.sub("[REDACTED_CARD]", clean)
+        clean = cls.SSN_PATTERN.sub("[REDACTED_SSN]", clean)
         clean = cls.EMAIL_PATTERN.sub("[REDACTED_EMAIL]", clean)
         clean = cls.PHONE_PATTERN.sub("[REDACTED_PHONE]", clean)
         return clean
+
+    @classmethod
+    def audit_pii(cls, text: str) -> Dict[str, Any]:
+        """Counts sensitive PII and secret occurrences without exposing raw values."""
+        if not text:
+            return {"total_entities": 0, "has_pii": False, "counts": {}}
+
+        counts = {
+            "jwt_tokens": len(cls.JWT_PATTERN.findall(text)),
+            "api_keys": len(cls.API_KEY_PATTERN.findall(text)),
+            "credit_cards": len(cls.CARD_PATTERN.findall(text)),
+            "ssns": len(cls.SSN_PATTERN.findall(text)),
+            "emails": len(cls.EMAIL_PATTERN.findall(text)),
+            "phones": len(cls.PHONE_PATTERN.findall(text)),
+        }
+        non_zero = {k: v for k, v in counts.items() if v > 0}
+        total = sum(non_zero.values())
+        return {
+            "total_entities": total,
+            "has_pii": total > 0,
+            "counts": non_zero
+        }
 
     @classmethod
     def sanitize_input(cls, text: str) -> str:
