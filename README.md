@@ -3,7 +3,7 @@
 <div align="center">
 
 ![Dastawez.ai](https://img.shields.io/badge/Dastawez.ai-IDP-purple)
-![DocuMind Engine](https://img.shields.io/badge/DocuMind-v1.4.3-blue)
+![DocuMind Engine](https://img.shields.io/badge/DocuMind-v1.4.4-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Python](https://img.shields.io/badge/python-3.9+-blue.svg)
 ![React](https://img.shields.io/badge/react-18.2.0-blue.svg)
@@ -19,6 +19,10 @@
 
 ### 📄 Document Processing
 - ✅ **Multi-Format Support**: Upload PDF, DOCX, TXT, Markdown (MD), and Rich Text (RTF) files
+- ✅ **Salted Authentication & Expanded PII Shield**: Per-user salted PBKDF2 hashing plus SSN/JWT redaction and Q&A output PII enforcement
+- ✅ **Multi-Document Diversity Retrieval & Chunk Inspector**: Per-document capping in hybrid retrieval and paginated chunk inspection (`/documents/{id}/chunks`)
+- ✅ **Bigram Keyphrases & Boilerplate Deduplication**: Automatic domain bigram extraction and chunk boilerplate filtering
+- ✅ **Corpus Audit Report CLI**: Automated Markdown/JSON corpus and PII compliance auditing (`scripts/export_report.py`)
 - ✅ **Structural Outline & TOC Extraction**: Automated Table of Contents hierarchy (`/documents/{id}/outline`) with readability insights
 - ✅ **Batch Archiving & Tag Catalog Stats**: Bulk document archiving/restoration (`/documents/batch-archive`) and tag distribution analytics (`/documents/tags/distribution`)
 - ✅ **Readability Ease & Lexical Metrics**: Flesch Reading Ease and lexical diversity scoring on extracted chunks

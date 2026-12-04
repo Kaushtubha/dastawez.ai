@@ -5,6 +5,21 @@ All notable changes to Dastawez.ai (DocuMind) will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.4] - 2026-12-03
+
+### Added
+- **Per-User Salted PBKDF2 Authentication**: Upgraded `hash_password` and `verify_password` in `app/api/auth.py` to generate 16-byte per-user random salts (`pbkdf2_sha256$<salt>$<digest>`, 200k iterations) with seamless legacy hash fallback and strict input schema validation.
+- **Expanded PII Redaction & Audit Telemetry**: Added US SSN (`\d{3}-\d{2}-\d{4}`) and JWT bearer token pattern redaction alongside `Guardrails.audit_pii` entity-count reporting in `app/core/guardrails.py`.
+- **Retriever Diversity Capping & Matched Term Annotations**: Enhanced `ContextRetriever.retrieve()` with `max_per_document` diversity caps and `matched_terms` highlighting.
+- **QA Agent PII Enforcement & Telemetry**: Updated `AIAgent.ask()` to redact PII across both LLM and local fallback answers and enforce multi-document chunk diversity.
+- **Bigram Keyphrase Extraction**: Added `DocumentParser.extract_key_phrases` to compute frequent meaningful two-word domain keyphrases in document analysis.
+- **Chunk Deduplication Utility**: Added `deduplicate_chunks` in `app/ingestion/chunker.py` eliminating repeated boilerplate blocks while re-aligning sequential `chunk_index` metadata.
+- **Paginated Chunk Inspector Endpoint**: Implemented `GET /api/v1/documents/{id}/chunks` supporting case-insensitive keyword filtering (`q`) and page-level slicing.
+- **Corpus Summary & PII Audit CLI**: Created `scripts/export_report.py` generating Markdown and JSON corpus audit reports with PII flags.
+- **OCI Container Metadata & v1.4.4 Test Suite**: Added OpenContainers `LABEL` metadata to `Dockerfile` and automated test coverage in `tests/test_v144_features.py`.
+
+---
+
 ## [1.4.3] - 2026-12-01
 
 ### Added

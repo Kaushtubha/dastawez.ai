@@ -15,6 +15,12 @@ RUN npm run build
 # =============================================================================
 FROM python:3.11-slim AS production
 
+LABEL org.opencontainers.image.title="Dastawez.ai (DocuMind)" \
+      org.opencontainers.image.description="Enterprise Intelligent Document Processing and Grounded Q&A Platform" \
+      org.opencontainers.image.version="1.4.4" \
+      org.opencontainers.image.source="https://github.com/Kaushtubha/dastawez.ai" \
+      org.opencontainers.image.licenses="MIT"
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     APP_ENV=production
