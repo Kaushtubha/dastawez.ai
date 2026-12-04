@@ -496,6 +496,24 @@ class DocumentParser:
 
         return outline
 
+    @staticmethod
+    def extract_key_phrases(text: str, top_n: int = 8) -> List[str]:
+        """Extracts frequent meaningful two-word keyphrases (bigrams) excluding stop words."""
+        if not text:
+            return []
+        tokens = re.findall(r"\b[A-Za-z][A-Za-z0-9_-]{2,}\b", text.lower())
+        bigrams = []
+        for i in range(len(tokens) - 1):
+            w1, w2 = tokens[i], tokens[i + 1]
+            if w1 not in STOP_WORDS and w2 not in STOP_WORDS and w1 != w2:
+                bigrams.append(f"{w1} {w2}")
+
+        if not bigrams:
+            return []
+
+        counts = collections.Counter(bigrams)
+        return [phrase for phrase, _ in counts.most_common(top_n)]
+
     def _generate_analysis(
         self,
         elements: List[ParsedElement],
@@ -524,6 +542,7 @@ class DocumentParser:
 
         doc_props = self.extract_document_properties(file_path, filename)
         outline = self.extract_outline(elements)
+        top_phrases = self.extract_key_phrases(all_text, top_n=8)
 
         return {
             "total_elements": total_elements,
@@ -532,6 +551,7 @@ class DocumentParser:
             "total_pages": total_pages,
             "total_chunks": total_elements,
             "top_keywords": top_keywords,
+            "top_phrases": top_phrases,
             "word_frequency": top_word_freq,
             "total_text_length": len(all_text),
             "average_text_length_per_element": avg_len,
