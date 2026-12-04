@@ -230,13 +230,49 @@ class DocumentChunker:
         return chunks
 
 
+def deduplicate_chunks(chunks: List[Dict[str, Any]], min_chars: int = 10) -> List[Dict[str, Any]]:
+    """
+    Removes empty/trivial chunks and normalized boilerplate duplicates while preserving
+    chunk order and re-indexing sequential chunk_index metadata.
+    """
+    if not chunks:
+        return []
+
+    seen_signatures = set()
+    unique_chunks: List[Dict[str, Any]] = []
+
+    for c in chunks:
+        raw_text = (c.get("chunk_text") or "").strip()
+        if len(raw_text) < min_chars:
+            continue
+
+        normalized = re.sub(r"\s+", " ", raw_text.lower())
+        if normalized in seen_signatures:
+            continue
+        seen_signatures.add(normalized)
+
+        new_chunk = dict(c)
+        meta_raw = new_chunk.get("chunk_metadata_json")
+        if meta_raw:
+            try:
+                meta = json.loads(meta_raw)
+                meta["chunk_index"] = len(unique_chunks)
+                new_chunk["chunk_metadata_json"] = json.dumps(meta)
+            except Exception:
+                pass
+        unique_chunks.append(new_chunk)
+
+    return unique_chunks
+
+
 def create_chunks(
     elements: List[Dict[str, Any]],
     filename: str,
     target_chunk_size: int = 800,
     overlap_words: int = 25,
     preserve_heading_context: bool = True,
-    sentence_aware: bool = True
+    sentence_aware: bool = True,
+    deduplicate: bool = False
 ) -> List[Dict[str, Any]]:
     """Factory helper to partition document elements into chunks."""
     chunker = DocumentChunker(
@@ -245,7 +281,8 @@ def create_chunks(
         preserve_heading_context=preserve_heading_context,
         sentence_aware=sentence_aware
     )
-    return chunker.chunk_elements(elements, filename)
+    chunks = chunker.chunk_elements(elements, filename)
+    return deduplicate_chunks(chunks) if deduplicate else chunks
 
 
 def compute_chunk_metrics(chunks: List[Dict[str, Any]]) -> Dict[str, Any]:
