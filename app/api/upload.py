@@ -426,6 +426,51 @@ def get_tags_distribution_endpoint(
     return get_tag_distribution(db, include_archived=include_archived)
 
 
+@router.get("/documents/{id}/chunks", summary="List Paginated Document Chunks")
+def list_document_chunks(
+    id: int,
+    q: Optional[str] = Query(None, description="Optional case-insensitive filter across chunk text"),
+    page: Optional[int] = Query(None, ge=1, description="Optional page number filter"),
+    limit: int = Query(25, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db)
+):
+    """
+    Retrieves paginated text chunks and spatial/readability metadata for a given document,
+    with optional keyword and page filtering.
+    """
+    doc = get_document_by_id(db, id)
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Document #{id} not found")
+
+    all_chunks = get_chunks_by_document(db, id)
+    filtered = []
+
+    term = q.strip().lower() if q and q.strip() else None
+    for c in all_chunks:
+        c_dict = c.to_dict()
+        c_meta = c_dict.get("metadata", {})
+        if page is not None and c_meta.get("page_number") != page:
+            continue
+        if term and term not in (c_dict.get("chunk_text") or "").lower():
+            continue
+        filtered.append(c_dict)
+
+    total = len(filtered)
+    paginated = filtered[offset: offset + limit]
+
+    return {
+        "document_id": doc.id,
+        "filename": doc.filename,
+        "total_chunks": len(all_chunks),
+        "filtered_count": total,
+        "limit": limit,
+        "offset": offset,
+        "has_more": (offset + len(paginated)) < total,
+        "chunks": paginated
+    }
+
+
 @router.delete("/documents/{id}", summary="Delete Document and Chunks")
 def remove_document(id: int, db: Session = Depends(get_db)):
     """Deletes a document and its associated chunks and storage file."""
