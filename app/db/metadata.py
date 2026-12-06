@@ -1,5 +1,7 @@
+import os
 import json
 import re
+import hashlib
 from datetime import datetime
 from typing import Generator, List, Optional, Dict, Any
 from sqlalchemy import (
@@ -161,7 +163,7 @@ def get_db() -> Generator[Session, None, None]:
 def get_documents(db: Session, skip: int = 0, limit: int = 100, include_archived: bool = False) -> List[Document]:
     q = db.query(Document)
     if not include_archived:
-        q = q.filter(Document.is_archived == False)
+        q = q.filter(or_(Document.is_archived == False, Document.is_archived == None))
     return q.order_by(Document.id.desc()).offset(skip).limit(limit).all()
 
 
@@ -369,6 +371,53 @@ def search_chunks_fts(
         q_builder = q_builder.filter(Chunk.chunk_text.ilike(f"%{clean_q}%"))
 
     return q_builder.limit(limit).all()
+
+
+def verify_document_checksum(db: Session, doc_id: int) -> Optional[Dict[str, Any]]:
+    """
+    Verifies file presence on disk, file size consistency, and SHA-256 checksum
+    for a stored document record. Returns None if document does not exist.
+    """
+    doc = get_document_by_id(db, doc_id)
+    if not doc:
+        return None
+
+    file_exists = bool(doc.file_path and os.path.exists(doc.file_path))
+    actual_size = os.path.getsize(doc.file_path) if file_exists else None
+    actual_sha256 = None
+
+    if file_exists:
+        hasher = hashlib.sha256()
+        with open(doc.file_path, "rb") as f:
+            while block := f.read(65536):
+                hasher.update(block)
+        actual_sha256 = hasher.hexdigest()
+
+    checksum_match = (
+        actual_sha256.lower() == doc.checksum_sha256.lower()
+        if (actual_sha256 and doc.checksum_sha256)
+        else None
+    )
+    size_match = (
+        actual_size == doc.file_size
+        if (actual_size is not None and doc.file_size is not None)
+        else None
+    )
+
+    is_healthy = file_exists and (checksum_match is not False) and (size_match is not False)
+
+    return {
+        "document_id": doc.id,
+        "filename": doc.filename,
+        "file_exists": file_exists,
+        "expected_sha256": doc.checksum_sha256,
+        "actual_sha256": actual_sha256,
+        "checksum_match": checksum_match,
+        "expected_size_bytes": doc.file_size,
+        "actual_size_bytes": actual_size,
+        "size_match": size_match,
+        "healthy": is_healthy
+    }
 
 
 # User Query Helpers
