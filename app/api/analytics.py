@@ -114,3 +114,20 @@ def get_ingestion_throughput(db: Session = Depends(get_db)) -> Dict[str, Any]:
             "max_single_upload_mb": round(settings.MAX_UPLOAD_SIZE / (1024 * 1024), 1)
         }
     }
+
+
+@router.post("/analytics/cache/clear", summary="Clear Query Vector Cache")
+def clear_vector_query_cache() -> Dict[str, Any]:
+    """Flushes the in-memory query vector cache and returns pre/post cache telemetry."""
+    before_stats = vector_store.get_cache_stats()
+    cleared_count = before_stats.get("cached_entries", 0)
+    vector_store.clear_cache()
+    after_stats = vector_store.get_cache_stats()
+
+    return {
+        "success": True,
+        "cleared_entries": cleared_count,
+        "before": before_stats,
+        "after": after_stats,
+        "message": f"Cleared {cleared_count} cached query vector entries."
+    }
