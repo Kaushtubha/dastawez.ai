@@ -471,6 +471,31 @@ def list_document_chunks(
     }
 
 
+@router.get("/documents/{id}/integrity", summary="Verify Document File Checksum & Signature")
+def verify_document_integrity_endpoint(id: int, db: Session = Depends(get_db)):
+    """
+    Runs a live cryptographic SHA-256 hash comparison, file size check, and magic-byte
+    signature validation on the stored document payload.
+    """
+    from app.db.metadata import verify_document_checksum
+    from app.ingestion.parser import DocumentParser
+
+    report = verify_document_checksum(db, id)
+    if report is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Document #{id} not found")
+
+    doc = get_document_by_id(db, id)
+    magic_valid = False
+    magic_reason = "file_missing"
+    if report["file_exists"] and doc and doc.file_path:
+        magic_valid, magic_reason = DocumentParser.validate_magic_bytes(doc.file_path, doc.filename)
+
+    report["magic_bytes_valid"] = magic_valid
+    report["magic_bytes_reason"] = magic_reason
+    report["healthy"] = bool(report["healthy"] and magic_valid)
+    return report
+
+
 @router.delete("/documents/{id}", summary="Delete Document and Chunks")
 def remove_document(id: int, db: Session = Depends(get_db)):
     """Deletes a document and its associated chunks and storage file."""
