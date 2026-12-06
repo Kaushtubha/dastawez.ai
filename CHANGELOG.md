@@ -5,6 +5,21 @@ All notable changes to Dastawez.ai (DocuMind) will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.5] - 2026-12-06
+
+### Added
+- **Manual Query Vector Cache Reset Endpoint**: Added `POST /api/v1/analytics/cache/clear` returning before/after telemetry and cleared entry counts.
+- **Per-Document Integrity Verification API**: Implemented `GET /api/v1/documents/{id}/integrity` performing live SHA-256 comparison, size delta check, and magic-byte validation.
+- **Runtime Document Checksum Helper**: Added `verify_document_checksum` in `app/db/metadata.py` for programmatic payload verification.
+- **Docker Compose Service Healthcheck**: Added `healthcheck` probing `/api/v1/health` on the `documind-ai` container service in `docker-compose.yml`.
+- **v1.4.5 Test Suite**: Added `tests/test_v145_features.py` verifying vector cache threshold keying, Scikit-Learn result caching, and checksum verification helpers.
+
+### Fixed
+- **Scikit-Learn Vector Search Cache Population & Threshold Keying**: Fixed `VectorStore.search_chunks` skipping `self.cache.set` on the Scikit-Learn path and updated `QueryVectorCache` keys to include `min_threshold`.
+- **Nullable `is_archived` Active Query Filtering**: Updated `get_documents` in `app/db/metadata.py` to match both `False` and `NULL` values for rows migrated prior to archiving support.
+
+---
+
 ## [1.4.4] - 2026-12-03
 
 ### Added
