@@ -22,13 +22,19 @@ class QueryVectorCache:
         self.misses = 0
         self.evictions = 0
 
-    def _make_key(self, query: str, chunk_ids: List[int], top_k: int) -> str:
-        raw_key = f"{query.lower().strip()}_{chunk_ids[:50]}_{len(chunk_ids)}_{top_k}"
+    def _make_key(self, query: str, chunk_ids: List[int], top_k: int, min_threshold: float = 0.0) -> str:
+        raw_key = f"{query.lower().strip()}_{chunk_ids[:50]}_{len(chunk_ids)}_{top_k}_{round(min_threshold, 4)}"
         return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
 
-    def get(self, query: str, chunks: List[Dict[str, Any]], top_k: int) -> Optional[List[Dict[str, Any]]]:
+    def get(
+        self,
+        query: str,
+        chunks: List[Dict[str, Any]],
+        top_k: int,
+        min_threshold: float = 0.0
+    ) -> Optional[List[Dict[str, Any]]]:
         chunk_ids = [c.get("id", 0) for c in chunks]
-        key = self._make_key(query, chunk_ids, top_k)
+        key = self._make_key(query, chunk_ids, top_k, min_threshold=min_threshold)
         if key in self._cache:
             ts, val = self._cache[key]
             if time.time() - ts < self.ttl_seconds:
@@ -38,13 +44,20 @@ class QueryVectorCache:
         self.misses += 1
         return None
 
-    def set(self, query: str, chunks: List[Dict[str, Any]], top_k: int, value: List[Dict[str, Any]]):
+    def set(
+        self,
+        query: str,
+        chunks: List[Dict[str, Any]],
+        top_k: int,
+        value: List[Dict[str, Any]],
+        min_threshold: float = 0.0
+    ):
         if len(self._cache) >= self.max_size:
             oldest_key = min(self._cache.keys(), key=lambda k: self._cache[k][0])
             del self._cache[oldest_key]
             self.evictions += 1
         chunk_ids = [c.get("id", 0) for c in chunks]
-        key = self._make_key(query, chunk_ids, top_k)
+        key = self._make_key(query, chunk_ids, top_k, min_threshold=min_threshold)
         self._cache[key] = (time.time(), [dict(item) for item in value])
 
     def clear(self):
@@ -173,7 +186,7 @@ class VectorStore:
             return []
 
         # Check LRU vector cache
-        cached = self.cache.get(query, chunks, top_k)
+        cached = self.cache.get(query, chunks, top_k, min_threshold=min_threshold)
         if cached is not None:
             return cached
 
@@ -183,8 +196,9 @@ class VectorStore:
             for c in chunks:
                 item = dict(c)
                 item["score"] = 0.85
-                results.append(item)
-            self.cache.set(query, chunks, top_k, results)
+                if item["score"] >= min_threshold:
+                    results.append(item)
+            self.cache.set(query, chunks, top_k, results, min_threshold=min_threshold)
             return results
 
         texts = [c.get("chunk_text", "") for c in chunks]
@@ -217,6 +231,7 @@ class VectorStore:
                         chunk_copy["score"] = score
                         results.append(chunk_copy)
 
+                self.cache.set(query, chunks, top_k, results, min_threshold=min_threshold)
                 return results
             except Exception as e:
                 logger.error("Scikit-Learn vector search failed: %s, falling back to pure Python", e)
@@ -238,7 +253,7 @@ class VectorStore:
                     chunk_copy = dict(chunks[idx])
                     chunk_copy["score"] = score
                     results.append(chunk_copy)
-            self.cache.set(query, chunks, top_k, results)
+            self.cache.set(query, chunks, top_k, results, min_threshold=min_threshold)
             return results
         except Exception as e:
             logger.error("Pure Python TF-IDF search error: %s", e)
@@ -249,12 +264,13 @@ class VectorStore:
         for c in chunks:
             txt = c.get("chunk_text", "").lower()
             score = 0.9 if query_lower in txt else 0.5
-            item = dict(c)
-            item["score"] = score
-            scored.append(item)
+            if score >= min_threshold:
+                item = dict(c)
+                item["score"] = score
+                scored.append(item)
         scored.sort(key=lambda x: x["score"], reverse=True)
         res = scored[:top_k]
-        self.cache.set(query, chunks, top_k, res)
+        self.cache.set(query, chunks, top_k, res, min_threshold=min_threshold)
         return res
 
     def clear_cache(self):
