@@ -139,6 +139,8 @@ async def upload_document(
                 chunk_metadata_json=c["chunk_metadata_json"]
             )
 
+        vector_store.clear_cache()
+
         return {
             "success": True,
             "deduplicated": False,
@@ -510,6 +512,8 @@ def remove_document(id: int, db: Session = Depends(get_db)):
             pass
 
     success = delete_document(db, id)
+    if success:
+        vector_store.clear_cache()
     return {"success": success, "message": f"Document {id} deleted successfully"}
 
 
@@ -520,6 +524,7 @@ def archive_document_endpoint(id: int, db: Session = Depends(get_db)):
     success = archive_document(db, id)
     if not success:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Document #{id} not found")
+    vector_store.clear_cache()
     return {"success": True, "message": f"Document #{id} successfully archived"}
 
 
@@ -530,6 +535,7 @@ def restore_document_endpoint(id: int, db: Session = Depends(get_db)):
     success = restore_document(db, id)
     if not success:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Document #{id} not found")
+    vector_store.clear_cache()
     return {"success": True, "message": f"Document #{id} successfully restored"}
 
 
