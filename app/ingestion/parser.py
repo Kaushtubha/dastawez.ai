@@ -98,12 +98,14 @@ class DocumentParser:
         for enc in encodings:
             try:
                 decoded = raw_bytes.decode(enc)
-                return cls._sanitize_text(decoded)
+                normalized = decoded.replace("\r\n", "\n").replace("\r", "\n")
+                return cls._sanitize_text(normalized)
             except (UnicodeDecodeError, LookupError):
                 continue
 
         # Ultimate fallback with character replacement
-        return cls._sanitize_text(raw_bytes.decode("utf-8", errors="replace"))
+        fallback = raw_bytes.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+        return cls._sanitize_text(fallback)
 
     @classmethod
     def validate_magic_bytes(cls, file_path: str, filename: str) -> Tuple[bool, str]:
