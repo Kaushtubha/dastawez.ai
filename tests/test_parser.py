@@ -37,3 +37,26 @@ def test_txt_parsing():
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
+
+
+def test_txt_parsing_crlf_line_endings():
+    """Ensure Windows CRLF paragraph breaks split cleanly into distinct elements."""
+    crlf_bytes = (
+        b"EXECUTIVE SUMMARY\r\n\r\n"
+        b"This agreement outlines confidentiality terms across regions.\r\n\r\n"
+        b"- Bullet item one\r\n- Bullet item two\r\n"
+    )
+    with tempfile.NamedTemporaryFile("wb", delete=False, suffix=".txt") as temp:
+        temp.write(crlf_bytes)
+        temp_path = temp.name
+
+    try:
+        result = parse_document(temp_path, "crlf_sample.txt")
+        elements = result["elements"]
+        assert len(elements) == 3
+        assert elements[0]["element_type"] == "Title"
+        assert elements[1]["element_type"] == "NarrativeText"
+        assert elements[2]["element_type"] == "ListItem"
+    finally:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)

@@ -5,6 +5,17 @@ All notable changes to Dastawez.ai (DocuMind) will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.6] - 2026-12-07
+
+### Fixed
+- **CRLF Line-Ending Normalization in Document Parser**: Normalized `\r\n` and `\r` sequences to `\n` inside `DocumentParser._read_file_safe`, resolving paragraph splitting failures on Windows CRLF text files (`tests/test_parser.py`).
+- **Lifecycle Cache Invalidation**: Added `vector_store.clear_cache()` hooks across document upload, single-document delete (`DELETE /documents/{id}`), single archive (`POST /documents/{id}/archive`), and single restore (`POST /documents/{id}/restore`).
+
+### Added
+- **CRLF Regression Test Coverage**: Added `test_txt_parsing_crlf_line_endings` in `tests/test_parser.py` and updated gateway version tags to `v1.4.6`.
+
+---
+
 ## [1.4.5] - 2026-12-06
 
 ### Added
