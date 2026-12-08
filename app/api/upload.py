@@ -951,6 +951,58 @@ def compare_documents(req: CompareDocumentsRequest, db: Session = Depends(get_db
     }
 
 
+class CompareMatrixRequest(BaseModel):
+    document_ids: List[int] = Field(
+        ...,
+        min_length=2,
+        max_length=12,
+        description="List of 2 to 12 document IDs for pairwise similarity matrix comparison"
+    )
+
+
+@router.post("/documents/compare-matrix", summary="Compute Multi-Document Similarity Matrix")
+def compare_documents_matrix(req: CompareMatrixRequest, db: Session = Depends(get_db)):
+    """
+    Computes an NxN pairwise lexical Jaccard similarity matrix across a set of documents.
+    """
+    unique_ids = list(dict.fromkeys(req.document_ids))
+    if len(unique_ids) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide at least 2 distinct document IDs."
+        )
+
+    docs_vocab = {}
+    doc_records = []
+    for did in unique_ids:
+        doc = get_document_by_id(db, did)
+        if not doc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Document #{did} not found")
+        chunks = get_chunks_by_document(db, did)
+        combined = " ".join(c.chunk_text or "" for c in chunks).lower()
+        docs_vocab[did] = set(re.findall(r"\b[a-zA-Z0-9]{4,}\b", combined))
+        doc_records.append({"id": did, "filename": doc.filename, "chunks_count": len(chunks)})
+
+    matrix = {}
+    for id_a in unique_ids:
+        row = {}
+        va = docs_vocab[id_a]
+        for id_b in unique_ids:
+            if id_a == id_b:
+                row[str(id_b)] = 1.0
+                continue
+            vb = docs_vocab[id_b]
+            union_len = len(va | vb)
+            score = round(len(va & vb) / union_len, 4) if union_len > 0 else 0.0
+            row[str(id_b)] = score
+        matrix[str(id_a)] = row
+
+    return {
+        "documents": doc_records,
+        "matrix": matrix
+    }
+
+
 
 
 
