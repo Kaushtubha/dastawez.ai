@@ -8,6 +8,7 @@ except (ImportError, ModuleNotFoundError):
 from app.config import settings
 from app.core.retriever import context_retriever
 from app.core.guardrails import Guardrails
+from app.ingestion.chunker import fit_chunks_to_token_budget
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +76,9 @@ class AIAgent:
                 "sources": []
             }
 
+        # Apply strict prompt context token budget so long chunks never overflow model windows
+        chunks = fit_chunks_to_token_budget(chunks, max_tokens=2500)
+
         # 2. Try LLM Generation if OpenAI is available
         if self.openai_client:
             try:
@@ -109,6 +113,7 @@ class AIAgent:
                     "answer": answer_text,
                     "confidence": confidence,
                     "sources": sources,
+                    "prompt_chunks_used": len(chunks),
                     "pii_redacted_count": pii_audit["total_entities"] + out_audit["total_entities"]
                 }
             except Exception as e:
@@ -125,6 +130,7 @@ class AIAgent:
             "answer": answer_text,
             "confidence": confidence,
             "sources": sources,
+            "prompt_chunks_used": len(chunks),
             "pii_redacted_count": pii_audit["total_entities"] + out_audit["total_entities"]
         }
 
