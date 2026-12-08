@@ -539,6 +539,11 @@ class DocumentParser:
 
         total_elements = len(elements)
         avg_len = round(len(all_text) / max(1, total_elements), 1)
+        all_word_tokens = re.findall(r"\b\w+\b", all_text.lower())
+        total_words = len(all_word_tokens)
+        unique_word_count = len(set(all_word_tokens))
+        vocabulary_richness = round(unique_word_count / max(1, total_words), 3) if total_words > 0 else 0.0
+        estimated_reading_time_minutes = max(1, round(total_words / 200)) if total_words > 0 else 0
 
         pages_list = sorted(list(set(e.page_number for e in elements))) or [1]
 
@@ -556,6 +561,10 @@ class DocumentParser:
             "top_phrases": top_phrases,
             "word_frequency": top_word_freq,
             "total_text_length": len(all_text),
+            "total_words": total_words,
+            "unique_word_count": unique_word_count,
+            "vocabulary_richness": vocabulary_richness,
+            "estimated_reading_time_minutes": estimated_reading_time_minutes,
             "average_text_length_per_element": avg_len,
             "page_numbers": pages_list,
             "document_properties": doc_props,
