@@ -4,7 +4,7 @@ import uuid
 import logging
 from pathlib import Path
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -45,6 +45,8 @@ async def lifespan(app: FastAPI):
     init_db()
     yield
 
+APP_VERSION = "1.4.7"
+
 # Initialize FastAPI application
 app = FastAPI(
     title=f"{settings.APP_NAME} Platform",
@@ -53,7 +55,7 @@ app = FastAPI(
         "and Conversational Question-Answering platform. It features layout-preserving element "
         "extraction, spatial coordinate retention, hybrid vector search, and grounded citations."
     ),
-    version="1.4.6",
+    version=APP_VERSION,
     openapi_tags=TAGS_METADATA,
     contact={
         "name": "Dastawez.ai Engineering Support",
@@ -132,7 +134,15 @@ async def rate_limiter_middleware(request: Request, call_next):
     client_ip = request.client.host if request.client else "127.0.0.1"
     now = time.time()
 
-    # Clean requests older than the sliding window
+    # Clean requests older than the sliding window and cap dictionary growth
+    if len(_client_request_history) > 2048:
+        stale_ips = [
+            ip for ip, stamps in _client_request_history.items()
+            if not stamps or (now - stamps[-1] >= RATE_LIMIT_WINDOW)
+        ]
+        for ip in stale_ips:
+            del _client_request_history[ip]
+
     reqs = [t for t in _client_request_history.get(client_ip, []) if now - t < RATE_LIMIT_WINDOW]
     if len(reqs) >= RATE_LIMIT_MAX:
         return JSONResponse(
@@ -194,7 +204,7 @@ def health_check():
         "status": "healthy",
         "app": settings.APP_NAME,
         "environment": settings.APP_ENV,
-        "version": "1.4.6"
+        "version": APP_VERSION
     }
 
 @app.get("/api/v1/health/liveness", tags=["System"], summary="Kubernetes Liveness Probe")
@@ -264,7 +274,7 @@ def detailed_health_check():
     return {
         "status": overall_status,
         "app": settings.APP_NAME,
-        "version": "1.3.9",
+        "version": APP_VERSION,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "probes": {
             "liveness": "passing",
@@ -294,7 +304,7 @@ def system_capabilities_endpoint():
     from app.db.vector_store import HAS_QDRANT
     return {
         "app_name": settings.APP_NAME,
-        "version": "1.3.9",
+        "version": APP_VERSION,
         "supported_formats": sorted(list(settings.ALLOWED_EXTENSIONS)),
         "max_upload_size_bytes": settings.MAX_UPLOAD_SIZE,
         "max_upload_size_mb": settings.MAX_UPLOAD_SIZE // (1024 * 1024),
@@ -311,10 +321,17 @@ def system_capabilities_endpoint():
         "features": {
             "sha256_deduplication": True,
             "batch_deletion": True,
+            "batch_archiving": True,
             "archive_zip_export": True,
+            "jsonl_export": True,
             "markdown_parser": True,
+            "rtf_parser": True,
             "rate_limiting": True,
             "executive_summaries": True,
+            "document_outline": True,
+            "readability_scoring": True,
+            "pii_redaction_guardrails": True,
+            "integrity_verification": True,
             "detailed_health_probe": True,
             "hierarchical_chunking": True,
             "semantic_comparison": True,
@@ -351,7 +368,7 @@ def system_telemetry_endpoint():
         "status": "operational",
         "app": settings.APP_NAME,
         "environment": settings.APP_ENV,
-        "version": "1.4.6",
+        "version": APP_VERSION,
         "storage": {
             "upload_directory": str(upload_dir),
             "upload_size_bytes": upload_bytes,
@@ -378,7 +395,7 @@ def root_endpoint():
         return FileResponse(index_file)
     return {
         "message": f"Welcome to {settings.APP_NAME} API Gateway",
-        "version": "1.4.6",
+        "version": APP_VERSION,
         "docs_url": "/docs",
         "api_v1": "/api/v1",
         "status": "online"
