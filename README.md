@@ -3,7 +3,7 @@
 <div align="center">
 
 ![Dastawez.ai](https://img.shields.io/badge/Dastawez.ai-IDP-purple)
-![DocuMind Engine](https://img.shields.io/badge/DocuMind-v1.4.6-blue)
+![DocuMind Engine](https://img.shields.io/badge/DocuMind-v1.4.7-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Python](https://img.shields.io/badge/python-3.9+-blue.svg)
 ![React](https://img.shields.io/badge/react-18.2.0-blue.svg)
@@ -19,6 +19,9 @@
 
 ### 📄 Document Processing
 - ✅ **Multi-Format Support**: Upload PDF, DOCX, TXT, Markdown (MD), and Rich Text (RTF) files
+- ✅ **Pairwise Document Similarity Matrix**: NxN cross-document comparison matrix (`/documents/compare-matrix`)
+- ✅ **Token-Budget Prompt Slicing & Safe Config**: Context window budget enforcement in Q&A and secret-masked runtime config snapshots
+- ✅ **Vocabulary Richness & AWS/IPv4 Redaction**: Estimated reading time metrics plus AWS IAM key and IPv4 PII redaction
 - ✅ **Per-Document Integrity Verification API**: Live SHA-256 hash comparison, file size check, and magic-byte verification (`/documents/{id}/integrity`)
 - ✅ **Cache Management Telemetry API**: On-demand query vector cache clearing and before/after telemetry (`/analytics/cache/clear`)
 - ✅ **Salted Authentication & Expanded PII Shield**: Per-user salted PBKDF2 hashing plus SSN/JWT redaction and Q&A output PII enforcement

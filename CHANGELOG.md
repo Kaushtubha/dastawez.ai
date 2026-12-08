@@ -5,6 +5,22 @@ All notable changes to Dastawez.ai (DocuMind) will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.7] - 2026-12-08
+
+### Added
+- **Configuration Validation & Safe Masking**: Added `Settings.validate()` and `Settings.to_safe_dict()` in `app/config.py` with credential masking for secret keys and API tokens.
+- **AWS Access Key & IPv4 PII Redaction**: Extended `Guardrails.redact_pii` and `Guardrails.audit_pii` in `app/core/guardrails.py` to detect and redact AWS `AKIA`/`ASIA` access keys and IPv4 network addresses.
+- **Document Reading Time & Vocabulary Richness**: Enriched `DocumentParser._generate_analysis` with `total_words`, `unique_word_count`, `vocabulary_richness`, and `estimated_reading_time_minutes`.
+- **Context Token-Budget Slicing**: Added `fit_chunks_to_token_budget` in `app/ingestion/chunker.py` and integrated bounded token budgeting into `AIAgent.ask()` (`prompt_chunks_used`).
+- **Multi-Document Similarity Matrix API**: Implemented `POST /api/v1/documents/compare-matrix` (`CompareMatrixRequest`) calculating NxN pairwise Jaccard lexical similarity across 2–12 documents.
+- **Offline Synthetic RAG Evaluator Mode**: Upgraded `scripts/eval_rag.py` with `--json` output and automatic offline synthetic benchmarking when database records or drivers are absent.
+- **v1.4.7 Verification Test Suite & Env Template Sync**: Created `tests/test_v147_features.py` (52/52 total unit tests passing) and aligned `.env.example` with RTF/MD upload formats and `ALLOWED_HOSTS`.
+
+### Fixed
+- **Readiness Probe `status` Import & Rate Limiter Pruning**: Imported `fastapi.status` in `app/main.py` fixing a latent `NameError` in degraded `/api/v1/health/readiness` responses, added stale IP pruning to `_client_request_history`, and centralized `APP_VERSION`.
+
+---
+
 ## [1.4.6] - 2026-12-07
 
 ### Fixed
