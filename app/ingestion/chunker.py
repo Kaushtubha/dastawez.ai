@@ -265,6 +265,35 @@ def deduplicate_chunks(chunks: List[Dict[str, Any]], min_chars: int = 10) -> Lis
     return unique_chunks
 
 
+def fit_chunks_to_token_budget(
+    chunks: List[Dict[str, Any]],
+    max_tokens: int = 2500
+) -> List[Dict[str, Any]]:
+    """
+    Selects ranked chunks sequentially until adding another chunk would exceed max_tokens.
+    Guarantees at least the top chunk is retained if non-empty and max_tokens > 0.
+    """
+    if not chunks or max_tokens <= 0:
+        return []
+
+    selected: List[Dict[str, Any]] = []
+    used_tokens = 0
+
+    for idx, c in enumerate(chunks):
+        text = c.get("chunk_text", "")
+        chunk_tokens = estimate_tokens(text)
+        if idx == 0 and chunk_tokens > max_tokens:
+            # Retain truncated top chunk rather than returning empty context
+            selected.append(c)
+            break
+        if used_tokens + chunk_tokens > max_tokens:
+            break
+        selected.append(c)
+        used_tokens += chunk_tokens
+
+    return selected
+
+
 def create_chunks(
     elements: List[Dict[str, Any]],
     filename: str,
