@@ -80,4 +80,43 @@ class Settings:
         except Exception:
             pass
 
+    @staticmethod
+    def _mask_secret(value: str) -> str:
+        """Masks secret credentials while keeping presence observable."""
+        if not value or value.startswith("your-"):
+            return ""
+        if len(value) <= 6:
+            return "***"
+        return f"{value[:3]}***{value[-3:]}"
+
+    def validate(self) -> list:
+        """Validates runtime configuration invariants and returns warning strings."""
+        warnings = []
+        if self.PORT < 1 or self.PORT > 65535:
+            warnings.append(f"PORT out of valid range: {self.PORT}")
+        if self.MAX_UPLOAD_SIZE <= 0:
+            warnings.append(f"MAX_UPLOAD_SIZE must be positive, got {self.MAX_UPLOAD_SIZE}")
+        if self.APP_ENV == "production" and "change-in-production" in self.SECRET_KEY:
+            warnings.append("Default SECRET_KEY detected in production environment")
+        return warnings
+
+    def to_safe_dict(self) -> dict:
+        """Returns sanitized configuration view with secrets masked."""
+        return {
+            "app_name": self.APP_NAME,
+            "app_env": self.APP_ENV,
+            "debug": self.DEBUG,
+            "port": self.PORT,
+            "max_upload_size_mb": round(self.MAX_UPLOAD_SIZE / (1024 * 1024), 2),
+            "allowed_extensions": sorted(list(self.ALLOWED_EXTENSIONS)),
+            "rate_limit_enabled": self.RATE_LIMIT_ENABLED,
+            "rate_limit_per_minute": self.RATE_LIMIT_PER_MINUTE,
+            "openai_configured": bool(self.OPENAI_API_KEY and not self.OPENAI_API_KEY.startswith("your-")),
+            "openai_key_masked": self._mask_secret(self.OPENAI_API_KEY),
+            "qdrant_url": self.QDRANT_URL,
+            "qdrant_key_masked": self._mask_secret(self.QDRANT_API_KEY),
+            "secret_key_masked": self._mask_secret(self.SECRET_KEY),
+            "allowed_hosts": self.ALLOWED_HOSTS,
+        }
+
 settings = Settings()
