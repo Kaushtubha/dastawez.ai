@@ -29,8 +29,10 @@ class Guardrails:
     PHONE_PATTERN = re.compile(r"\b(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b")
     CARD_PATTERN = re.compile(r"\b(?:\d{4}[-\s]?){3}\d{4}\b")
     SSN_PATTERN = re.compile(r"\b(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b")
+    AWS_KEY_PATTERN = re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")
     API_KEY_PATTERN = re.compile(r"\b(?:sk-[a-zA-Z0-9_-]{20,}|ghp_[a-zA-Z0-9_-]{20,})\b")
     JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")
+    IPV4_PATTERN = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\b")
 
     @classmethod
     def _inspect_base64_payloads(cls, text: str) -> Tuple[bool, str]:
@@ -75,16 +77,18 @@ class Guardrails:
     @classmethod
     def redact_pii(cls, text: str) -> str:
         """
-        Redacts emails, phone numbers, SSNs, credit cards, JWTs, and API secrets from text.
+        Redacts emails, phone numbers, SSNs, credit cards, IPv4 addresses, JWTs, and API/AWS secrets.
         """
         if not text:
             return ""
         clean = cls.JWT_PATTERN.sub("[REDACTED_JWT]", text)
+        clean = cls.AWS_KEY_PATTERN.sub("[REDACTED_AWS_KEY]", clean)
         clean = cls.API_KEY_PATTERN.sub("[REDACTED_KEY]", clean)
         clean = cls.CARD_PATTERN.sub("[REDACTED_CARD]", clean)
         clean = cls.SSN_PATTERN.sub("[REDACTED_SSN]", clean)
         clean = cls.EMAIL_PATTERN.sub("[REDACTED_EMAIL]", clean)
         clean = cls.PHONE_PATTERN.sub("[REDACTED_PHONE]", clean)
+        clean = cls.IPV4_PATTERN.sub("[REDACTED_IP]", clean)
         return clean
 
     @classmethod
@@ -95,11 +99,13 @@ class Guardrails:
 
         counts = {
             "jwt_tokens": len(cls.JWT_PATTERN.findall(text)),
+            "aws_keys": len(cls.AWS_KEY_PATTERN.findall(text)),
             "api_keys": len(cls.API_KEY_PATTERN.findall(text)),
             "credit_cards": len(cls.CARD_PATTERN.findall(text)),
             "ssns": len(cls.SSN_PATTERN.findall(text)),
             "emails": len(cls.EMAIL_PATTERN.findall(text)),
             "phones": len(cls.PHONE_PATTERN.findall(text)),
+            "ipv4_addresses": len(cls.IPV4_PATTERN.findall(text)),
         }
         non_zero = {k: v for k, v in counts.items() if v > 0}
         total = sum(non_zero.values())
