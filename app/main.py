@@ -383,6 +383,21 @@ def system_telemetry_endpoint():
         }
     }
 
+
+@app.get("/api/v1/system/config", tags=["System"], summary="Get Sanitized Runtime Configuration")
+def system_config_endpoint():
+    """
+    Exposes non-sensitive runtime configuration parameters with secrets masked
+    and reports active startup validation warnings.
+    """
+    warnings = settings.validate()
+    return {
+        "version": APP_VERSION,
+        "config": settings.to_safe_dict(),
+        "validation_warnings": warnings,
+        "config_healthy": len(warnings) == 0
+    }
+
 # Mount static build files if available
 static_dir = Path(__file__).parent / "static"
 if static_dir.exists():
