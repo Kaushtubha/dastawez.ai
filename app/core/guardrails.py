@@ -179,14 +179,17 @@ class Guardrails:
             
             if ref_key not in seen_refs:
                 seen_refs.add(ref_key)
-                excerpt = c.get("chunk_text", "")[:160] + "..." if len(c.get("chunk_text", "")) > 160 else c.get("chunk_text", "")
+                raw_text = c.get("chunk_text", "")
+                default_excerpt = raw_text[:160] + "..." if len(raw_text) > 160 else raw_text
+                excerpt = c.get("snippet") or default_excerpt
                 sources.append({
                     "chunk_id": c.get("id"),
                     "filename": filename,
                     "page_number": page,
                     "element_type": el_type,
                     "score": c.get("score", 0.8),
-                    "excerpt": excerpt
+                    "excerpt": excerpt,
+                    "matched_terms": c.get("matched_terms", [])
                 })
         return sources
 
