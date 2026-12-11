@@ -41,6 +41,18 @@ class AskRequest(BaseModel):
         le=1.0,
         description="Optional minimum retrieval confidence threshold."
     )
+    top_k: int = Field(
+        4,
+        ge=1,
+        le=12,
+        description="Maximum number of ranked context chunks to retrieve."
+    )
+    max_tokens: int = Field(
+        2500,
+        ge=250,
+        le=8000,
+        description="Maximum prompt context token budget."
+    )
 
     @field_validator("question")
     @classmethod
@@ -56,6 +68,8 @@ class AskResponse(BaseModel):
     confidence: float = Field(..., ge=0.0, le=1.0, description="Calculated confidence score between 0.0 and 1.0.")
     sources: List[Dict[str, Any]]
     guardrail_blocked: Optional[bool] = Field(False, description="Whether guardrails flagged and blocked an adversarial query.")
+    prompt_chunks_used: Optional[int] = Field(0, description="Count of context chunks fitted within prompt token budget.")
+    pii_redacted_count: Optional[int] = Field(0, description="Count of PII/secret entities redacted from input and output.")
 
 @router.post("/ask", response_model=AskResponse, summary="Query Document Context")
 def ask_document_endpoint(
@@ -87,14 +101,18 @@ def ask_document_endpoint(
         question=req.question,
         document_id=req.document_id,
         document_ids=req.document_ids,
-        min_confidence=req.min_confidence
+        min_confidence=req.min_confidence,
+        top_k=req.top_k,
+        max_tokens=req.max_tokens
     )
     return {
         "question": req.question,
         "answer": result["answer"],
         "confidence": result["confidence"],
         "sources": result["sources"],
-        "guardrail_blocked": result.get("guardrail_blocked", False)
+        "guardrail_blocked": result.get("guardrail_blocked", False),
+        "prompt_chunks_used": result.get("prompt_chunks_used", len(result.get("sources", []))),
+        "pii_redacted_count": result.get("pii_redacted_count", 0)
     }
 
 @router.get("/analysis/{id}", summary="Get Document Analysis for Chart.js")
