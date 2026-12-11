@@ -31,7 +31,9 @@ class AIAgent:
         question: str,
         document_id: Optional[int] = None,
         document_ids: Optional[List[int]] = None,
-        min_confidence: Optional[float] = None
+        min_confidence: Optional[float] = None,
+        top_k: int = 4,
+        max_tokens: int = 2500
     ) -> Dict[str, Any]:
         # Adversarial Prompt Injection Guardrail
         is_injection, reason = Guardrails.detect_prompt_injection(question)
@@ -64,7 +66,7 @@ class AIAgent:
             query=sanitized_query,
             document_id=document_id,
             document_ids=document_ids,
-            top_k=4,
+            top_k=max(1, min(12, top_k)),
             min_score=min_confidence,
             max_per_document=diversity_cap
         )
@@ -77,7 +79,7 @@ class AIAgent:
             }
 
         # Apply strict prompt context token budget so long chunks never overflow model windows
-        chunks = fit_chunks_to_token_budget(chunks, max_tokens=2500)
+        chunks = fit_chunks_to_token_budget(chunks, max_tokens=max(250, max_tokens))
 
         # 2. Try LLM Generation if OpenAI is available
         if self.openai_client:
@@ -195,12 +197,16 @@ def ask_question(
     question: str,
     document_id: Optional[int] = None,
     document_ids: Optional[List[int]] = None,
-    min_confidence: Optional[float] = None
+    min_confidence: Optional[float] = None,
+    top_k: int = 4,
+    max_tokens: int = 2500
 ) -> Dict[str, Any]:
     return ai_agent.ask(
         db=db,
         question=question,
         document_id=document_id,
         document_ids=document_ids,
-        min_confidence=min_confidence
+        min_confidence=min_confidence,
+        top_k=top_k,
+        max_tokens=max_tokens
     )
