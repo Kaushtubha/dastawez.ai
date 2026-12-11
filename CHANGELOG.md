@@ -5,6 +5,16 @@ All notable changes to Dastawez.ai (DocuMind) will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.9] - 2026-12-11
+
+### Added
+- **Focused Citation Snippet Highlighter**: Added `ContextRetriever.highlight_snippet` in `app/core/retriever.py` extracting centered context windows around matched query terms with bolded match markers (`snippet` field in retrieved chunks).
+- **Corpus Readability & Complexity Analytics API**: Added `GET /api/v1/analytics/readability` in `app/api/analytics.py` aggregating corpus-wide Flesch Reading Ease, lexical diversity, and complexity tier breakdowns.
+- **Expanded Smoke Verification Suite**: Upgraded `scripts/smoke_test.py` with offline Phase 4b checks verifying path traversal sanitization, PII redaction, outline extraction, and token-budget slicing.
+- **v1.4.9 Unit Test Coverage**: Added `tests/test_v149_features.py` validating snippet centering, bold highlighting, and retrieval metadata population (55/55 unit tests passing).
+
+---
+
 ## [1.4.8] - 2026-12-09
 
 ### Added
