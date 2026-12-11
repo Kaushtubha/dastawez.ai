@@ -1,4 +1,5 @@
 import json
+import time
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
@@ -71,6 +72,39 @@ class AskResponse(BaseModel):
     prompt_chunks_used: Optional[int] = Field(0, description="Count of context chunks fitted within prompt token budget.")
     pii_redacted_count: Optional[int] = Field(0, description="Count of PII/secret entities redacted from input and output.")
 
+def _validate_document_scope(
+    db: Session,
+    document_id: Optional[int],
+    document_ids: Optional[List[int]]
+) -> None:
+    """Validates optional document_id and document_ids filters exist in the database."""
+    if document_id and not get_document_by_id(db, document_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Document with ID {document_id} not found."
+        )
+    if document_ids:
+        for did in document_ids:
+            if not get_document_by_id(db, did):
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Document with ID {did} not found."
+                )
+
+
+def _format_ask_payload(question: str, result: Dict[str, Any]) -> Dict[str, Any]:
+    """Formats raw AIAgent output into a standardized AskResponse dict."""
+    return {
+        "question": question,
+        "answer": result["answer"],
+        "confidence": result["confidence"],
+        "sources": result["sources"],
+        "guardrail_blocked": result.get("guardrail_blocked", False),
+        "prompt_chunks_used": result.get("prompt_chunks_used", len(result.get("sources", []))),
+        "pii_redacted_count": result.get("pii_redacted_count", 0)
+    }
+
+
 @router.post("/ask", response_model=AskResponse, summary="Query Document Context")
 def ask_document_endpoint(
     req: AskRequest,
@@ -80,22 +114,7 @@ def ask_document_endpoint(
     Submits a natural language query against indexed document chunks.
     Returns synthesized answer, attribution citations, and confidence scoring.
     """
-    if req.document_id:
-        doc = get_document_by_id(db, req.document_id)
-        if not doc:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Document with ID {req.document_id} not found."
-            )
-
-    if req.document_ids:
-        for did in req.document_ids:
-            if not get_document_by_id(db, did):
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail=f"Document with ID {did} not found."
-                )
-
+    _validate_document_scope(db, req.document_id, req.document_ids)
     result = ask_question(
         db=db,
         question=req.question,
@@ -105,14 +124,65 @@ def ask_document_endpoint(
         top_k=req.top_k,
         max_tokens=req.max_tokens
     )
+    return _format_ask_payload(req.question, result)
+
+
+class BatchAskRequest(BaseModel):
+    questions: List[str] = Field(
+        ...,
+        min_length=1,
+        max_length=10,
+        description="List of 1 to 10 natural language questions to evaluate in batch."
+    )
+    document_id: Optional[int] = Field(None, gt=0)
+    document_ids: Optional[List[int]] = None
+    min_confidence: Optional[float] = Field(None, ge=0.0, le=1.0)
+    top_k: int = Field(4, ge=1, le=12)
+    max_tokens: int = Field(2500, ge=250, le=8000)
+
+
+@router.post("/ask/batch", summary="Batch Query Document Context")
+def batch_ask_document_endpoint(
+    req: BatchAskRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Processes multiple questions sequentially against the same document scope
+    and returns aggregated Q&A responses along with total elapsed latency.
+    """
+    _validate_document_scope(db, req.document_id, req.document_ids)
+    t0 = time.perf_counter()
+    results = []
+    for raw_q in req.questions:
+        clean_q = raw_q.strip()
+        if len(clean_q) < 2:
+            results.append({
+                "question": raw_q,
+                "answer": "Please provide a valid question of at least 2 characters.",
+                "confidence": 0.0,
+                "sources": [],
+                "guardrail_blocked": False,
+                "prompt_chunks_used": 0,
+                "pii_redacted_count": 0
+            })
+            continue
+
+        res = ask_question(
+            db=db,
+            question=clean_q,
+            document_id=req.document_id,
+            document_ids=req.document_ids,
+            min_confidence=req.min_confidence,
+            top_k=req.top_k,
+            max_tokens=req.max_tokens
+        )
+        results.append(_format_ask_payload(clean_q, res))
+
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
     return {
-        "question": req.question,
-        "answer": result["answer"],
-        "confidence": result["confidence"],
-        "sources": result["sources"],
-        "guardrail_blocked": result.get("guardrail_blocked", False),
-        "prompt_chunks_used": result.get("prompt_chunks_used", len(result.get("sources", []))),
-        "pii_redacted_count": result.get("pii_redacted_count", 0)
+        "total_questions": len(req.questions),
+        "elapsed_ms": elapsed_ms,
+        "results": results
     }
 
 @router.get("/analysis/{id}", summary="Get Document Analysis for Chart.js")
