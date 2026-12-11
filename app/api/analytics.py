@@ -1,5 +1,6 @@
-from typing import Dict, Any
+import json
 import shutil
+from typing import Dict, Any
 from collections import Counter
 from pathlib import Path
 from fastapi import APIRouter, Depends
@@ -9,6 +10,7 @@ from sqlalchemy import func
 from app.config import settings
 from app.db.vector_store import vector_store
 from app.db.metadata import get_db, Document, Chunk
+from app.ingestion.chunker import calculate_readability
 
 router = APIRouter()
 
@@ -130,4 +132,53 @@ def clear_vector_query_cache() -> Dict[str, Any]:
         "before": before_stats,
         "after": after_stats,
         "message": f"Cleared {cleared_count} cached query vector entries."
+    }
+
+
+@router.get("/analytics/readability", summary="Get Corpus Readability and Complexity Distribution")
+def get_corpus_readability_breakdown(db: Session = Depends(get_db)) -> Dict[str, Any]:
+    """
+    Aggregates Flesch Reading Ease, lexical diversity, and complexity tier distribution
+    across indexed document chunks.
+    """
+    chunks = db.query(Chunk).all()
+    if not chunks:
+        return {
+            "total_chunks_analyzed": 0,
+            "avg_reading_ease": 0.0,
+            "avg_lexical_diversity": 0.0,
+            "complexity_distribution": {}
+        }
+
+    reading_scores = []
+    diversities = []
+    tier_counts: Dict[str, int] = Counter()
+
+    for c in chunks:
+        meta = {}
+        if c.chunk_metadata_json:
+            try:
+                meta = json.loads(c.chunk_metadata_json)
+            except Exception:
+                meta = {}
+
+        if "reading_ease" in meta and "complexity_level" in meta:
+            score = float(meta["reading_ease"])
+            div = float(meta.get("lexical_diversity", 0.5))
+            level = str(meta["complexity_level"])
+        else:
+            res = calculate_readability(c.chunk_text or "")
+            score = res["reading_ease"]
+            div = res["lexical_diversity"]
+            level = res["level"]
+
+        reading_scores.append(score)
+        diversities.append(div)
+        tier_counts[level] += 1
+
+    return {
+        "total_chunks_analyzed": len(chunks),
+        "avg_reading_ease": round(sum(reading_scores) / len(reading_scores), 1),
+        "avg_lexical_diversity": round(sum(diversities) / len(diversities), 3),
+        "complexity_distribution": dict(tier_counts)
     }
