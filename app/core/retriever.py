@@ -62,6 +62,37 @@ class ContextRetriever:
         chunk_lower = chunk_text.lower()
         return sorted([term for term in significant_terms if term in chunk_lower])
 
+    @classmethod
+    def highlight_snippet(cls, query: str, chunk_text: str, max_chars: int = 220) -> str:
+        """
+        Extracts a focused excerpt centered around the earliest matched query term
+        and bolds matched keywords for citation preview UI rendering.
+        """
+        if not chunk_text:
+            return ""
+        text = chunk_text.strip()
+        terms = cls._extract_matched_terms(query, text)
+
+        if len(text) <= max_chars:
+            snippet = text
+        elif not terms:
+            snippet = text[:max_chars].rstrip() + "..."
+        else:
+            lower = text.lower()
+            positions = [lower.find(t) for t in terms if lower.find(t) != -1]
+            anchor = min(positions) if positions else 0
+            start = max(0, anchor - max_chars // 3)
+            end = min(len(text), start + max_chars)
+            prefix = "..." if start > 0 else ""
+            suffix = "..." if end < len(text) else ""
+            snippet = f"{prefix}{text[start:end].strip()}{suffix}"
+
+        if terms:
+            pattern = re.compile(r"\b(" + "|".join(re.escape(t) for t in sorted(terms, key=len, reverse=True)) + r")\b", re.IGNORECASE)
+            snippet = pattern.sub(lambda m: f"**{m.group(0)}**", snippet)
+
+        return snippet
+
     def retrieve(
         self,
         db: Session,
@@ -148,7 +179,9 @@ class ContextRetriever:
 
         final_results = results[:top_k]
         for chunk in final_results:
-            chunk["matched_terms"] = self._extract_matched_terms(query, chunk.get("chunk_text", ""))
+            c_text = chunk.get("chunk_text", "")
+            chunk["matched_terms"] = self._extract_matched_terms(query, c_text)
+            chunk["snippet"] = self.highlight_snippet(query, c_text)
 
         return final_results
 
