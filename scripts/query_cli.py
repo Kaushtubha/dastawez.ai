@@ -12,6 +12,7 @@ Usage:
 """
 
 import sys
+import json
 import argparse
 from pathlib import Path
 
@@ -54,12 +55,16 @@ def list_documents(db):
     print("=" * 65 + "\n")
 
 
-def execute_query(agent, db, question: str, doc_id: int = None):
+def execute_query(agent, db, question: str, doc_id: int = None, output_json: bool = False):
+    res = agent.ask(db=db, question=question, document_id=doc_id)
+    if output_json:
+        print(json.dumps(res, indent=2))
+        return res
+
     print(f"\n🔍 Processing query: \"{question}\"")
     if doc_id:
         print(f"🎯 Target Document ID: {doc_id}")
 
-    res = agent.ask(db=db, question=question, document_id=doc_id)
     answer = res.get("answer", "No answer generated.")
     confidence = res.get("confidence", 0.0)
     sources = res.get("sources", [])
@@ -74,10 +79,14 @@ def execute_query(agent, db, question: str, doc_id: int = None):
         print("\n📖 Cited Sources:")
         for idx, src in enumerate(sources, 1):
             fname = src.get("filename", "unknown")
-            page = src.get("page", 1)
-            text_snip = src.get("text", "").replace("\n", " ")[:140]
-            print(f"  [{idx}] {fname} (Page {page}): \"{text_snip}...\"")
+            page = src.get("page_number", src.get("page", 1))
+            raw_excerpt = src.get("excerpt", src.get("text", ""))
+            text_snip = raw_excerpt.replace("\n", " ")[:160]
+            terms = src.get("matched_terms", [])
+            terms_str = f" [Matched: {', '.join(terms)}]" if terms else ""
+            print(f"  [{idx}] {fname} (Page {page}){terms_str}: \"{text_snip}\"")
     print()
+    return res
 
 
 def interactive_repl(agent, db, initial_doc_id: int = None):
@@ -127,6 +136,7 @@ def main():
     parser.add_argument("--query", "-q", type=str, help="Single-shot question string")
     parser.add_argument("--document-id", "-d", type=int, help="Optional document ID to constrain search context")
     parser.add_argument("--list", "-l", action="store_true", help="List all ingested documents and exit")
+    parser.add_argument("--json", action="store_true", help="Print structured JSON output for single-shot query")
 
     args = parser.parse_args()
 
@@ -147,7 +157,7 @@ def main():
             return
 
         if args.query:
-            execute_query(agent, db, args.query, args.document_id)
+            execute_query(agent, db, args.query, args.document_id, output_json=args.json)
             return
 
         interactive_repl(agent, db, args.document_id)
