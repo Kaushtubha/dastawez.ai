@@ -45,7 +45,7 @@ async def lifespan(app: FastAPI):
     init_db()
     yield
 
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.5.1"
 
 # Initialize FastAPI application
 app = FastAPI(

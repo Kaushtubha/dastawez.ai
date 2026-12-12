@@ -5,6 +5,19 @@ All notable changes to Dastawez.ai (DocuMind) will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1] - 2026-12-12
+
+### Fixed
+- **Terminal CLI Citation Key Mismatch (`scripts/query_cli.py`)**: Updated `execute_query` to read `page_number` and `excerpt` from `Guardrails.format_sources` (plus matched query keywords) and added `--json` structured output support.
+- **Stop-Word Distortion in Local Extractive Synthesis**: Filtered common stop words via `ContextRetriever._extract_significant_terms` inside `AIAgent._synthesize_local_answer` so domain terms govern sentence ranking.
+- **Empty Query Short-Circuit in Vector Store**: Added early guard in `VectorStore.search_chunks` returning `[]` for empty or whitespace-only queries.
+
+### Added
+- **Magic-Byte Signature Check & Deduplication Flag in `ingest_cli`**: Validated file magic bytes, sanitized filenames, and added `--deduplicate` support to `scripts/ingest_cli.py`.
+- **v1.5.1 Regression Test Coverage**: Created `tests/test_v151_features.py` covering empty-query guards, stop-word synthesis ranking, and CLI citation output (61/61 unit tests passing).
+
+---
+
 ## [1.5.0] - 2026-12-11
 
 ### Added
