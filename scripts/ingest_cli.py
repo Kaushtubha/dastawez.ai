@@ -27,19 +27,25 @@ from app.db.metadata import (
     create_chunk,
     get_document_by_hash
 )
-from app.ingestion.parser import parse_document
+from app.ingestion.parser import parse_document, DocumentParser, sanitize_filename
 from app.ingestion.chunker import create_chunks
 
 
-def ingest_file(file_path: Path, db, force: bool = False) -> dict:
+def ingest_file(file_path: Path, db, force: bool = False, deduplicate: bool = False) -> dict:
     if not file_path.exists():
         print(f"[-] File not found: {file_path}")
         return {"error": "File not found"}
 
+    safe_name = sanitize_filename(file_path.name)
     ext = file_path.suffix.lower().lstrip(".")
     if ext not in settings.ALLOWED_EXTENSIONS:
-        print(f"[-] Unsupported extension .{ext} for {file_path.name}")
+        print(f"[-] Unsupported extension .{ext} for {safe_name}")
         return {"error": "Unsupported extension"}
+
+    is_valid, reason = DocumentParser.validate_magic_bytes(str(file_path), safe_name)
+    if not is_valid:
+        print(f"[-] Magic-byte signature check failed for {safe_name}: {reason}")
+        return {"error": f"Invalid file signature: {reason}"}
 
     start_time = time.perf_counter()
     file_size = file_path.stat().st_size
@@ -53,16 +59,16 @@ def ingest_file(file_path: Path, db, force: bool = False) -> dict:
 
     existing = get_document_by_hash(db, checksum)
     if existing and not force:
-        print(f"[!] Already ingested: {file_path.name} (Doc #{existing.id}). Use --force to re-index.")
+        print(f"[!] Already ingested: {safe_name} (Doc #{existing.id}). Use --force to re-index.")
         return {"status": "deduplicated", "id": existing.id, "filename": existing.filename}
 
-    print(f"[*] Ingesting: {file_path.name} ({round(file_size / 1024, 1)} KB)...")
+    print(f"[*] Ingesting: {safe_name} ({round(file_size / 1024, 1)} KB)...")
 
-    parsed = parse_document(str(file_path), file_path.name)
+    parsed = parse_document(str(file_path), safe_name)
     elements = parsed.get("elements", [])
     analysis = parsed.get("analysis", {})
 
-    chunks_data = create_chunks(elements, file_path.name)
+    chunks_data = create_chunks(elements, safe_name, deduplicate=deduplicate)
     duration_ms = int((time.perf_counter() - start_time) * 1000)
 
     doc_meta = {
@@ -73,7 +79,7 @@ def ingest_file(file_path: Path, db, force: bool = False) -> dict:
 
     doc = create_document(
         db=db,
-        filename=file_path.name,
+        filename=safe_name,
         file_path=str(file_path),
         file_type=f".{ext}",
         file_size=file_size,
@@ -107,6 +113,7 @@ def main():
     parser.add_argument("--file", "-f", type=str, help="Single file to ingest")
     parser.add_argument("--dir", "-d", type=str, help="Directory of files to ingest")
     parser.add_argument("--force", action="store_true", help="Force re-indexing even if checksum matches")
+    parser.add_argument("--deduplicate", action="store_true", help="Deduplicate repeated boilerplate chunks")
 
     args = parser.parse_args()
 
@@ -119,7 +126,7 @@ def main():
 
     try:
         if args.file:
-            ingest_file(Path(args.file), db, force=args.force)
+            ingest_file(Path(args.file), db, force=args.force, deduplicate=args.deduplicate)
 
         if args.dir:
             dir_path = Path(args.dir)
@@ -131,7 +138,7 @@ def main():
             print(f"[*] Found {len(files)} supported document(s) in {dir_path}")
             results = []
             for f in files:
-                res = ingest_file(f, db, force=args.force)
+                res = ingest_file(f, db, force=args.force, deduplicate=args.deduplicate)
                 results.append(res)
             print(f"[*] Ingestion batch complete: {len([r for r in results if r.get('status') == 'indexed'])} indexed.")
     finally:
