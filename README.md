@@ -3,7 +3,7 @@
 <div align="center">
 
 ![Dastawez.ai](https://img.shields.io/badge/Dastawez.ai-IDP-purple)
-![DocuMind Engine](https://img.shields.io/badge/DocuMind-v1.4.9-blue)
+![DocuMind Engine](https://img.shields.io/badge/DocuMind-v1.5.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Python](https://img.shields.io/badge/python-3.9+-blue.svg)
 ![React](https://img.shields.io/badge/react-18.2.0-blue.svg)
@@ -19,6 +19,7 @@
 
 ### 📄 Document Processing
 - ✅ **Multi-Format Support**: Upload PDF, DOCX, TXT, Markdown (MD), and Rich Text (RTF) files
+- ✅ **Batch Q&A & Tunable Retrieval Budget**: Multi-question batch endpoint (`/ask/batch`) with configurable `top_k`, `max_tokens`, and PII redaction telemetry
 - ✅ **Focused Snippet Highlighting & Readability Analytics**: Centered citation previews with highlighted matches and corpus readability tier metrics (`/analytics/readability`)
 - ✅ **Pairwise Document Similarity Matrix**: NxN cross-document comparison matrix (`/documents/compare-matrix`)
 - ✅ **Token-Budget Prompt Slicing & Safe Config**: Context window budget enforcement in Q&A and secret-masked runtime config snapshots

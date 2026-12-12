@@ -5,6 +5,17 @@ All notable changes to Dastawez.ai (DocuMind) will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-11
+
+### Added
+- **Highlighted Citation Snippets in Formatted Sources**: Updated `Guardrails.format_sources` in `app/core/guardrails.py` to prefer query-highlighted excerpts (`snippet`) and include `matched_terms` in attribution citations.
+- **Configurable QA Retrieval & Token Budget**: Added `top_k` and `max_tokens` parameters to `AIAgent.ask()` and `AskRequest`, allowing per-request tuning of chunk breadth and prompt token ceiling.
+- **Ask Endpoint Telemetry Enrichment**: Exposed `prompt_chunks_used` and `pii_redacted_count` fields in `AskResponse` (`POST /api/v1/ask`).
+- **Batch Document Q&A Endpoint**: Implemented `BatchAskRequest` and `POST /api/v1/ask/batch` in `app/api/ask.py` supporting sequential execution of up to 10 questions with aggregated timing telemetry and shared scope validation (`_validate_document_scope`).
+- **v1.5.0 End-to-End Flow Test Suite**: Created `tests/test_v150_features.py` verifying highlighted citation propagation, configurable `top_k`/`max_tokens`, and input/output PII redaction (58/58 unit tests passing).
+
+---
+
 ## [1.4.9] - 2026-12-11
 
 ### Added
