@@ -182,7 +182,7 @@ class VectorStore:
         Performs semantic vector search across chunks for a given query.
         Returns top_k most relevant chunks with cosine similarity score.
         """
-        if not chunks:
+        if not chunks or not query or not query.strip():
             return []
 
         # Check LRU vector cache

@@ -138,7 +138,8 @@ class AIAgent:
 
     def _synthesize_local_answer(self, query: str, chunks: list) -> tuple:
         """Synthesizes an intelligent, structured response directly from retrieved chunks with deduplication."""
-        query_words = [w.lower() for w in re.findall(r"\b\w{3,}\b", query)]
+        significant_terms = context_retriever._extract_significant_terms(query)
+        query_words = list(significant_terms) if significant_terms else [w.lower() for w in re.findall(r"\b\w{3,}\b", query)]
         sentences_with_scores = []
         seen_sentences = set()
 
