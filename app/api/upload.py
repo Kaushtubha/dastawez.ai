@@ -26,6 +26,7 @@ from app.db.metadata import (
     Chunk
 )
 from app.ingestion.parser import parse_document, sanitize_filename, WINDOWS_RESERVED_NAMES
+from app.ingestion.chunker import create_chunks
 from app.db.vector_store import vector_store
 
 
@@ -35,6 +36,7 @@ router = APIRouter()
 async def upload_document(
     file: UploadFile = File(...),
     force_reindex: bool = Query(False, description="Force re-indexing even if identical SHA-256 hash exists"),
+    deduplicate_chunks: bool = Query(False, description="Remove duplicate boilerplate chunks during indexing"),
     db: Session = Depends(get_db)
 ):
     """Uploads, hashes (SHA-256), parses, segments into chunks, and indexes a document."""
@@ -64,6 +66,14 @@ async def upload_document(
         file.file.close()
 
     file_size = os.path.getsize(destination_path)
+    if file_size == 0:
+        if os.path.exists(destination_path):
+            os.remove(destination_path)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty (0 bytes)."
+        )
+
     if file_size > settings.MAX_UPLOAD_SIZE:
         if os.path.exists(destination_path):
             os.remove(destination_path)
@@ -93,6 +103,10 @@ async def upload_document(
     # Deduplication check
     existing_doc = get_document_by_hash(db, checksum)
     if existing_doc and not force_reindex:
+        # Remove newly written redundant duplicate payload if stored under another filename
+        if existing_doc.file_path and str(destination_path) != str(existing_doc.file_path):
+            if os.path.exists(destination_path):
+                os.remove(destination_path)
         return {
             "success": True,
             "deduplicated": True,
@@ -109,7 +123,7 @@ async def upload_document(
         elements = parsed_result.get("elements", [])
         analysis = parsed_result.get("analysis", {})
 
-        chunks_data = create_chunks(elements, filename)
+        chunks_data = create_chunks(elements, filename, deduplicate=deduplicate_chunks)
 
         doc_metadata = {
             "chunks_added": len(chunks_data),
