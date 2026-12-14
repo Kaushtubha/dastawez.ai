@@ -37,11 +37,17 @@ def calculate_sha256(filepath: Path) -> str:
 def process_file(filepath: Path, db, parser, chunker_fn, move_to: Path = None):
     from app.config import settings
     from app.db.metadata import get_document_by_hash, create_document, create_chunk
+    from app.ingestion.parser import sanitize_filename
 
-    filename = filepath.name
+    filename = sanitize_filename(filepath.name)
     ext = filepath.suffix.lower().lstrip(".")
     if ext not in settings.ALLOWED_EXTENSIONS:
         return None
+
+    file_size = filepath.stat().st_size
+    if file_size == 0:
+        print(f"  ⚠️  Skipping {filename}: Empty 0-byte file")
+        return False
 
     # Magic byte signature sniffing
     is_valid, reason = parser.validate_magic_bytes(str(filepath), filename)
@@ -50,13 +56,19 @@ def process_file(filepath: Path, db, parser, chunker_fn, move_to: Path = None):
         return False
 
     t0 = time.perf_counter()
-    file_size = filepath.stat().st_size
     checksum = calculate_sha256(filepath)
 
     # Check deduplication
     existing = get_document_by_hash(db, checksum)
     if existing:
         print(f"  ⚡ {filename} already indexed (SHA-256 match #{existing.id})")
+        if move_to:
+            move_to.mkdir(parents=True, exist_ok=True)
+            target = move_to / filename
+            if target.exists():
+                filepath.unlink(missing_ok=True)
+            else:
+                shutil.move(str(filepath), str(target))
         return True
 
     # Parse and chunk
